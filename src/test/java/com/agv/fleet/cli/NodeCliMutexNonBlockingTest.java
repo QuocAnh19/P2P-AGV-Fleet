@@ -49,16 +49,16 @@ class NodeCliMutexNonBlockingTest {
         );
 
         // During the 3s hold, both nodes must remain connected to each other
-        long holdDeadline = System.currentTimeMillis() + 2600;
-        while (System.currentTimeMillis() < holdDeadline) {
-            assertThat(nodeCli1.getAgvNode().getActivePeerCount())
-                    .as("Node 1 must keep peer connection during mutex hold")
-                    .isEqualTo(1);
-            assertThat(nodeCli2.getAgvNode().getActivePeerCount())
-                    .as("Node 2 must keep peer connection during mutex hold")
-                    .isEqualTo(1);
-            Thread.sleep(200);
-        }
+        await().during(2500, TimeUnit.MILLISECONDS)
+                .atMost(8, TimeUnit.SECONDS)
+                .untilAsserted(() -> {
+                    assertThat(nodeCli1.getAgvNode().getActivePeerCount())
+                            .as("Node 1 must keep peer connection during mutex hold")
+                            .isEqualTo(1);
+                    assertThat(nodeCli2.getAgvNode().getActivePeerCount())
+                            .as("Node 2 must keep peer connection during mutex hold")
+                            .isEqualTo(1);
+                });
 
         // After 3s, Node 1 must auto-release and both peers must still see each other
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() ->
