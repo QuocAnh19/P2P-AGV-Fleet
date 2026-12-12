@@ -315,6 +315,16 @@ public class AgvRobot {
                         return;
                     }
 
+                    Long blockingPeerId = (node != null && node.getPeerPositionTable() != null)
+                            ? node.getPeerPositionTable().findPeerAt(nextCell)
+                            : null;
+                    if (blockingPeerId != null && node.getNodeId() < blockingPeerId
+                            && consecutiveBlockedTicks <= maxWaitTicks + 8) {
+                        log.debug("AGV {}: Lower nodeId than blocking peer {} at {}. Waiting before replan (tick {})",
+                                node.getNodeId(), blockingPeerId, nextCell, consecutiveBlockedTicks);
+                        return;
+                    }
+
                     // Blocked for > 3 consecutive ticks!
                     // Step 1: Try replan avoiding blocked cell
                     Set<GridPoint> blockedSet = new HashSet<>(dynamicObstacles);
