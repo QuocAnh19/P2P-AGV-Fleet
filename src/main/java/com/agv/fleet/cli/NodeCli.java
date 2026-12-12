@@ -195,6 +195,8 @@ public class NodeCli {
             }
         });
 
+        registerTaskExecutionListener();
+
         agvNode.start();
         running = true;
 
@@ -315,6 +317,23 @@ public class NodeCli {
             }
             default -> System.out.println("Unknown command: '" + cmd + "'. Type 'help' for instructions.");
         }
+    }
+
+    void registerTaskExecutionListener() {
+        AgvNode node = this.agvNode;
+        if (node == null) return;
+        node.addAssignmentListener(task -> CompletableFuture.runAsync(() -> {
+            if (!running || this.agvNode != node) {
+                return;
+            }
+            Long announcerId = task.getAnnouncerNodeId();
+            if (announcerId != null) {
+                node.notifyTaskComplete(task.getTaskId(), announcerId);
+            }
+            node.setAgentState(AgentState.IDLE);
+            System.out.printf("[TASK DONE] Task %s completed. Node %d is now IDLE.%n",
+                    task.getTaskId(), nodeId);
+        }, CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS)));
     }
 
     CompletableFuture<Void> requestAndAutoReleaseMutex(String cellId) {
