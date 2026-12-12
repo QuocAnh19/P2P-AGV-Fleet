@@ -239,13 +239,18 @@ public class AgvRobot {
             }
 
             if (map.isChargingStation(currentGridPos)) {
-                // In charging dock: recharge battery
-                node.getBattery().setLevel(Math.min(100.0, node.getBattery().getLevel() + 2.5));
-                node.setPosition(currentGridPos.toPosition2D());
-                if (node.getBattery().getLevel() >= 95.0 && node.getAgentState() == AgentState.LOW_BATTERY_CHARGING) {
-                    node.setAgentState(AgentState.IDLE);
+                boolean isChargingState = node.getAgentState() == AgentState.LOW_BATTERY_CHARGING;
+                if (isChargingState || pathQueue.isEmpty()) {
+                    // In charging dock: recharge battery
+                    node.getBattery().setLevel(Math.min(100.0, node.getBattery().getLevel() + 2.5));
+                    node.setPosition(currentGridPos.toPosition2D());
+                    if (isChargingState) {
+                        if (node.getBattery().getLevel() < 95.0) {
+                            return;
+                        }
+                        node.setAgentState(AgentState.IDLE);
+                    }
                 }
-                return;
             }
 
             // 2. Mutual Exclusion Check for Intersections
