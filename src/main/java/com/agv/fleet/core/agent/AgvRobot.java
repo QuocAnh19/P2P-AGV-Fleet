@@ -553,9 +553,20 @@ public class AgvRobot {
             if (!crashed) return;
             crashed = false;
             pathQueue.clear();
+            targetGridPos = null;
+            currentTask = null;
+            carryingCargo = false;
+            yieldingToSiding = false;
+            originalTargetPos = null;
+            sidingEntryCell = null;
+            yieldingForPeerId = null;
+            backoffTicks = 0;
+            consecutiveBlockedTicks = 0;
+            lastBlockedCell = null;
             waitingIntersectionCellId = null;
             heldIntersectionCellId = null;
             mutexGrantFuture = null;
+            node.resetMutexEngine();
             node.setAgentState(AgentState.IDLE);
             try {
                 node.start();
