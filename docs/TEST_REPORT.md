@@ -10,13 +10,13 @@
 
 Toàn bộ các phép đo hiệu năng, thông lượng và kiểm thử chịu lỗi phân tán được thực hiện trên hệ thống chuẩn:
 
-| Thông số | Giá trị chi tiết |
+| Thông số | Giá trị chi tiết (theo header `docs/benchmarks/*.csv`) |
 | :--- | :--- |
-| **Vi xử lý (CPU)** | Intel(R) Core(TM) i7 / Intel64 Family 6 Model 141 Stepping 1 (12 cores / 24 threads) |
-| **Bộ nhớ (RAM)** | 16 GB Physical RAM (JVM Heap cấp phát tối đa: 4022 MB) |
-| **Hệ điều hành (OS)** | Windows 11 Pro 64-bit (Version 10.0, amd64) |
-| **Máy ảo Java (JDK)** | Oracle OpenJDK 23 (build 23+37-2369) |
-| **Framework mạng** | Netty 4.1.108.Final (NIO Sockets & Epoll EventLoops) |
+| **Vi xử lý (CPU)** | `Intel64 Family 6 Model 141 Stepping 1, GenuineIntel (12 cores)` |
+| **Bộ nhớ (RAM)** | JVM Heap cấp phát tối đa: `4022 MB` |
+| **Hệ điều hành (OS)** | `Windows 11 10.0 (amd64)` |
+| **Máy ảo Java (JDK)** | `23 (Oracle Corporation)` |
+| **Framework mạng** | Netty 4.1.108.Final (NIO Sockets) |
 | **Giao diện đồ họa** | OpenJFX (JavaFX) 21.0.2 |
 | **Framework Test** | JUnit Jupiter 5.10.2, AssertJ 3.25.3, Awaitility 4.2.1 |
 
@@ -35,21 +35,22 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.benchmark.LatencyBenchmark"
 
 ### 2.3. Kết quả đo lường (Trích xuất từ `docs/benchmarks/latency_benchmark.csv`)
 
-> *Ghi chú: Các bảng số liệu benchmark dưới đây là bản ghi tham chiếu trước đây; số liệu chính thức sẽ được cập nhật sau khi chạy benchmark thật.*
+> *Lưu ý: Giá trị "một chiều" (`OneWay`) trong bảng chỉ là giá trị ước lượng bằng `RTT / 2`, không phải phép đo trực tiếp một chiều qua hai đồng hồ độc lập. Máy đo: CPU `Intel64 Family 6 Model 141 Stepping 1, GenuineIntel (12 cores)`, JDK `23 (Oracle Corporation)`, OS `Windows 11 10.0 (amd64)`.*
 
-| Phân vị đo lường (Metric) | RTT ($\text{ms}$) | Độ trễ 1 chiều ($\text{ms}$) | RTT ($\mu\text{s}$) | Độ trễ 1 chiều ($\mu\text{s}$) |
+| Phân vị đo lường (Metric) | RTT ($\text{ms}$) | Một chiều $\text{RTT}/2$ ($\text{ms}$) | RTT ($\mu\text{s}$) | Một chiều $\text{RTT}/2$ ($\mu\text{s}$) |
 | :--- | :---: | :---: | :---: | :---: |
-| **Min** | 0.0386 ms | 0.0193 ms | 38.60 $\mu\text{s}$ | **19.30 $\mu\text{s}$** |
-| **Average (Trung bình)** | 0.0800 ms | 0.0400 ms | 80.00 $\mu\text{s}$ | **40.00 $\mu\text{s}$** |
-| **p50 (Median)** | 0.0753 ms | 0.0377 ms | 75.30 $\mu\text{s}$ | **37.65 $\mu\text{s}$** |
-| **p90** | 0.1275 ms | 0.0638 ms | 127.50 $\mu\text{s}$ | **63.75 $\mu\text{s}$** |
-| **p95** | 0.1471 ms | 0.0736 ms | 147.10 $\mu\text{s}$ | **73.55 $\mu\text{s}$** |
-| **p99** | 0.2324 ms | 0.1162 ms | 232.40 $\mu\text{s}$ | **116.20 $\mu\text{s}$** |
-| **Max** | 0.2324 ms | 0.1162 ms | 232.40 $\mu\text{s}$ | **116.20 $\mu\text{s}$** |
+| **Min** | 0.0265 ms | 0.0133 ms | 26.50 $\mu\text{s}$ | **13.25 $\mu\text{s}$** |
+| **Average (Trung bình)** | 0.0512 ms | 0.0256 ms | 51.23 $\mu\text{s}$ | **25.62 $\mu\text{s}$** |
+| **p50 (Median)** | 0.0459 ms | 0.0230 ms | 45.90 $\mu\text{s}$ | **22.95 $\mu\text{s}$** |
+| **p90** | 0.0742 ms | 0.0371 ms | 74.20 $\mu\text{s}$ | **37.10 $\mu\text{s}$** |
+| **p95** | 0.0876 ms | 0.0438 ms | 87.60 $\mu\text{s}$ | **43.80 $\mu\text{s}$** |
+| **p99** | 0.1218 ms | 0.0609 ms | 121.80 $\mu\text{s}$ | **60.90 $\mu\text{s}$** |
+| **p99.9** | 0.2019 ms | 0.1010 ms | 201.90 $\mu\text{s}$ | **100.95 $\mu\text{s}$** |
+| **Max** | 4.0749 ms | 2.0375 ms | 4074.90 $\mu\text{s}$ | **2037.45 $\mu\text{s}$** |
 
 ### 2.4. Nhận xét & Đánh giá
-- **Cực kỳ nhanh và ổn định**: Độ trễ truyền thông một chiều ở mức trung vị ($p50$) chỉ đạt **$37.65\,\mu\text{s}$** (dưới $0.04\,\text{ms}$) và mức $p99$ chỉ là **$116.20\,\mu\text{s}$**.
-- **Đáp ứng chuẩn công nghiệp**: Yêu cầu phản ứng trong hệ thống xe tự hành AGV nhà máy thường là $< 10\,\text{ms}$. Kết quả thực nghiệm của hệ thống P2P này nhanh hơn chuẩn yêu cầu từ **80 đến 250 lần**, đảm bảo việc phát hiện chướng ngại và xin nhường đường ngã tư diễn ra gần như tức thì.
+- **Cực kỳ nhanh và ổn định**: Độ trễ truyền thông một chiều ước lượng ($\text{RTT}/2$) ở mức trung vị ($p50$) đạt **$22.95\,\mu\text{s}$** và mức $p99$ là **$60.90\,\mu\text{s}$**.
+- **Đáp ứng chuẩn công nghiệp**: Yêu cầu phản ứng trong hệ thống xe tự hành AGV nhà máy thường là $< 10\,\text{ms}$. Kết quả thực nghiệm của hệ thống P2P này nhanh hơn chuẩn yêu cầu hàng trăm lần ở mức $p50 - p99$, đảm bảo việc phát hiện chướng ngại và xin nhường đường ngã tư diễn ra gần như tức thì.
 
 ---
 
@@ -65,15 +66,17 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.benchmark.CodecThroughputBenchm
 
 ### 3.3. Kết quả đo lường (Trích xuất từ `docs/benchmarks/codec_throughput.csv`)
 
-| Kích thước Payload | Kích thước Frame | Số vòng lặp | Thời gian ($\text{s}$) | Thông lượng ($\text{msgs/s}$) | Băng thông ($\text{MB/s}$) | Trễ trung bình / gói |
+> *Lưu ý: Benchmark này **chỉ đo tốc độ mã hóa + giải mã trong bộ nhớ** (`EmbeddedChannel`), **không phải tốc độ mạng**. Cột `MB/s` trong CSV thực chất tính theo **`MiB/s`** ($1024 \times 1024\text{ byte/s}$). Máy đo: CPU `12 cores`, JDK `23 (Oracle Corporation)`, OS `Windows 11 10.0 (amd64)`.*
+
+| Kích thước Payload | Kích thước Frame | Số vòng lặp | Thời gian ($\text{s}$) | Thông lượng ($\text{msgs/s}$) | Băng thông ($\text{MiB/s}$) | Trễ trung bình / gói |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **0 B (Header Only)** | 36 B | 500 | 0.034 s | **14,638.2 msgs/s** | 0.50 MB/s | 68.314 $\mu\text{s}$ |
-| **32 B** | 68 B | 500 | 0.020 s | **24,437.4 msgs/s** | 1.58 MB/s | 40.921 $\mu\text{s}$ |
-| **256 B** | 292 B | 500 | 0.013 s | **38,937.8 msgs/s** | 10.84 MB/s | 25.682 $\mu\text{s}$ |
-| **4 KB** | 4132 B | 500 | 0.008 s | **60,584.0 msgs/s** | **238.74 MB/s** | **16.506 $\mu\text{s}$** |
+| **0 B (Header Only)** | 36 B | 300,000 | 0.357 s | **840,569.0 msgs/s** | 28.86 MiB/s | 1.190 $\mu\text{s}$ |
+| **32 B** | 68 B | 300,000 | 0.242 s | **1,238,046.1 msgs/s** | 80.29 MiB/s | 0.808 $\mu\text{s}$ |
+| **256 B** | 292 B | 300,000 | 0.356 s | **843,204.7 msgs/s** | 234.81 MiB/s | 1.186 $\mu\text{s}$ |
+| **4 KB (4096 B)** | 4132 B | 300,000 | 0.814 s | **368,342.0 msgs/s** | **1,451.48 MiB/s** | **2.715 $\mu\text{s}$** |
 
 ### 3.4. Nhận xét & Đánh giá
-- **Hiệu năng cấp thấp vượt trội**: Tốc độ xử lý tăng lũy tiến theo kích thước payload nhờ cơ chế Zero-Memory-Copy và quản lý bộ nhớ trực tiếp (Direct ByteBuf) của Netty. Khi xử lý frame 4KB, thông lượng đạt tới **60,584 gói tin/giây** tương đương băng thông **238.74 MB/s**.
+- **Hiệu năng mã hóa/giải mã**: Khi kích thước payload tăng, số gói/giây giảm nhưng băng thông `MiB/s` tăng (nhờ dùng `ByteBuf` của Netty và `LengthFieldBasedFrameDecoder` để tách khung); trong bộ nhớ (`EmbeddedChannel`), hệ thống đạt tới **1,238,046.1 msgs/s** ở payload 32 B và **368,342.0 msgs/s** (**1,451.48 MiB/s**) ở frame 4 KB.
 - **Không suy hao do CRC32**: Việc mở rộng checksum CRC32 phủ toàn bộ 32 byte header đầu cùng với payload không làm suy giảm hiệu năng mà vẫn bảo vệ 100% các trường định danh quan trọng như Lamport Timestamp và Node ID trước lỗi lật bit.
 
 ---
@@ -90,14 +93,16 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.benchmark.MeshThroughputBenchma
 
 ### 4.3. Kết quả đo lường (Trích xuất từ `docs/benchmarks/mesh_throughput.csv`)
 
-| Quy mô Mesh | Thời gian test | Tổng Broadcast phát ra | Số gói tin dự kiến nhận | Số gói tin nhận thực tế | Số gói thất lạc | Tỷ lệ mất gói | Lỗi CRC | Thông lượng phân tán | Băng thông phân tán |
+> *Máy đo: CPU `12 cores`, JDK `23 (Oracle Corporation)`, OS `Windows 11 10.0 (amd64)`.*
+
+| Quy mô Mesh | Thời gian test | Tổng Broadcast phát ra | Số gói tin dự kiến nhận | Số gói tin nhận thực tế | Số gói bị bỏ (`Packets_Lost`) | Tỷ lệ bỏ gói | Lỗi CRC | Thông lượng phân tán | Băng thông phân tán |
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **5 Nodes** | 2.0 s | 144,897 | 579,588 | **579,631** | **0** | **0.000%** | **0** | **285,338 msgs/s** | **18.78 MB/s** |
-| **10 Nodes** | 2.0 s | 150,874 | 1,357,866 | **1,045,691** | 312,175 | 22.990% | **0** | **467,816 msgs/s** | **30.78 MB/s** |
+| **5 Nodes** | 10.0 s | 921,986 | 3,687,944 | **3,215,946** | 471,998 | 12.798% | **0** | **321,445.1 msgs/s** | **21.15 MiB/s** |
+| **10 Nodes** | 10.0 s | 452,425 | 4,071,825 | **3,501,111** | 570,714 | 14.016% | **0** | **349,448.8 msgs/s** | **22.99 MiB/s** |
 
 ### 4.4. Nhận xét & Đánh giá
-- **Độ tin cậy tuyệt đối ở quy mô thiết kế (5 nodes)**: Với quy mô đội xe chuẩn (5 AGVs), hệ thống đạt độ tin cậy tuyệt đối **100% (0 gói thất lạc, 0 lỗi CRC)**, xử lý thành công hơn **285,000 gói tin/giây**.
-- **Hiện tượng Backpressure ở quy mô 10 nodes tải cực đại**: Khi tăng lên 10 nodes phát liên tục ở mức bão hòa (hơn 1.35 triệu thông điệp trong 2 giây), hàng đợi Netty Socket Buffer xuất hiện hiện tượng áp lực ngược (backpressure) làm rớt khoảng 22.9% gói tin do nghẽn buffer cục bộ. Tuy nhiên, **toàn bộ 1,045,691 gói tin nhận được đều hợp lệ 100% về mặt cấu trúc và CRC32 (0 lỗi)**, chứng minh cơ chế bảo vệ frame của hệ thống hoạt động vô cùng vững chắc.
+- **Bỏ gói chủ động để bảo vệ quá tải (không phải TCP mất gói)**: Khi toàn bộ các node xả broadcast vị trí liên tục không nghỉ ở mức hàng triệu thông điệp trong 10 giây, `Packets_Lost` (**12.798%** ở 5 nodes và **14.016%** ở 10 nodes) thực chất là **các gói bị bỏ chủ động ở phía gửi khi bộ đệm gửi đầy (`!channel.isWritable()`)** nhằm chống tràn bộ nhớ; các gói điều khiển quan trọng (mutex, đấu thầu) được miễn cơ chế này nên không bị bỏ. Lưu ý tỷ lệ này biến động giữa các lần chạy tùy lịch trình CPU và áp lực tải.
+- **Toàn vẹn dữ liệu tuyệt đối (`CRC Errors = 0`)**: Trên toàn bộ **3,215,946** gói nhận ở cụm 5 nodes và **3,501,111** gói nhận ở cụm 10 nodes, số lỗi CRC bằng **0**, xác nhận không có frame nào bị hỏng cấu trúc dưới tải cực đại.
 
 ---
 
@@ -207,7 +212,7 @@ Toàn bộ **122 test cases** trong dự án đều chạy độc lập, sử d�
 ## 7. Kết Luận Chung
 
 Hệ thống điều phối xe AGV phân tán Pure P2P đáp ứng trọn vẹn mọi chỉ tiêu kỹ thuật khắt khe:
-1. **Giao thức mạng nhị phân 36-byte**: Cực kỳ nhỏ gọn, an toàn toàn vẹn với CRC32 mở rộng, đạt tốc độ xử lý hơn **60,000 gói/giây** và độ trễ truyền thông một chiều chỉ **$37.65\,\mu\text{s}$**.
+1. **Giao thức mạng nhị phân 36-byte**: Cực kỳ nhỏ gọn, an toàn toàn vẹn với CRC32 mở rộng (`CRC Errors = 0`), đạt tốc độ mã hóa/giải mã trong bộ nhớ lên tới **368,342 – 1,238,046 gói/giây** (`EmbeddedChannel`) và độ trễ một chiều ước lượng ($\text{RTT}/2$) ở mức $p50$ chỉ **$22.95\,\mu\text{s}$**.
 2. **Thuật toán Ricart-Agrawala & Đồng hồ Lamport**: Giải quyết triệt để tranh chấp ngã tư phân tán, đạt thành tích **0 va chạm và 0 deadlock qua 200 lượt thử nghiệm tải cao liên tục**.
 3. **Đấu thầu công việc tự động CNP**: Linh hoạt thích ứng theo vị trí và dung lượng pin, có cơ chế an toàn pin và tự động tái đấu thầu khi xe gặp sự cố.
 4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 122 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
