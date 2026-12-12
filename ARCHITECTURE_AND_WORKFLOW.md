@@ -116,7 +116,7 @@ Khung truyền thông có phần đầu cố định (**Fixed Header**) đúng *
 ## 3. Tầng Truyền tải P2P Mesh & Tự khám phá (Layer 2)
 
 ### 3.1. Cơ chế Tự động Khám phá (UDP Multicast Auto-Discovery)
-- Mỗi AGV lắng nghe và định kỳ phát tín hiệu HELLO qua địa chỉ multicast `239.255.0.1:9876`.
+- Mỗi AGV lắng nghe và định kỳ phát tín hiệu HELLO qua địa chỉ multicast `239.255.0.1` (cổng mặc định `9876` trong `UdpPeerDiscovery`, `19876` trong `AgvFleetSimulatorApp` UI, và `20156` trong `NodeCli`).
 - Bản tin HELLO chứa: `nodeId`, `host`, `tcpPort`.
 
 ### 3.2. Quy tắc Chống trùng lặp kết nối (Duplicate Connection Prevention)
@@ -147,13 +147,13 @@ sequenceDiagram
 
 ### 3.3. Định tuyến Thông điệp Overlay (`TopicRouter`)
 - Hệ thống tích hợp một bộ định tuyến Pub/Sub Overlay nhẹ chạy trên các kết nối TCP Mesh:
-  - Cho phép các module đăng ký theo dõi (subscribe) theo các topic cụ thể (`sys/discovery`, `sys/heartbeat`, `nav/position`, `diag/ping`, `diag/pong`).
-  - Hỗ trợ ký tự đại diện phân cấp (Hierarchical Wildcards) như `mutex/*`, `task/*`, `fleet/#`.
+  - Cho phép các module đăng ký theo dõi (subscribe) theo các topic cụ thể (`sys/ping`, `sys/pong`, `mutex/*`, `task/*`, ...).
+  - Hỗ trợ khớp chủ đề chính xác, wildcard toàn phần (`"*"`) và wildcard tiền tố dạng `prefix/*` (như `mutex/*`, `task/*`).
   - **Cô lập lỗi (Fault Isolation)**: Khi một subscriber ném ra runtime exception trong quá trình xử lý gói tin, exception đó được ghi log lỗi và nuốt an toàn, bảo đảm các subscriber khác vẫn nhận được thông điệp mà không làm crash Netty EventLoop.
 
 ### 3.4. Bảng Giám sát Tọa độ Phi tập trung (`PeerPositionTable`)
 - Mỗi AGV duy trì một bảng `PeerPositionTable` thread-safe lưu trữ vị trí tọa độ $(x, y)$, tọa độ đích $(targetX, targetY)$ và trạng thái (`AgentState`) của tất cả các xe lân cận.
-- **Cơ chế Time-To-Live (TTL)**: Khi không nhận được gói tin `POSITION_UPDATE` (0x03) hoặc `HEARTBEAT` từ một xe quá khoảng thời gian `heartbeatTimeoutMs`, bản ghi của xe đó sẽ tự động bị loại bỏ khỏi danh sách vật cản động.
+- **Cơ chế Time-To-Live (TTL)**: Khi không nhận được gói tin `POSITION_UPDATE` (0x03) hoặc `HEARTBEAT` từ một xe quá thời gian hết hạn `Math.max(750 ms, heartbeatTimeoutMs)`, bản ghi của xe đó sẽ tự động bị loại bỏ khỏi danh sách vật cản động.
 - **Tích hợp Dynamic A***: Pathfinder liên tục truy vấn các ô đang bị chiếm bởi các xe khác từ `PeerPositionTable` để đánh dấu là vật cản động tạm thời, giúp ngăn ngừa đối đầu trực diện trong hành lang hẹp từ khoảng cách xa.
 
 ---
@@ -244,7 +244,7 @@ Mỗi xe AGV khi nhận bản tin phát thầu `TASK_ANNOUNCE` sẽ tự động
 $$\text{Cost} = 0.45 \times \text{normDist} + 0.25 \times \text{normBattery} + 0.30 \times \text{costLoad}$$
 
 Trong đó:
-- $\text{normDist} = \min\left(1.0, \frac{d_{\text{pickup}}}{D_{\text{map}}}\right)$: Khoảng cách Manhattan chuẩn hóa tới điểm nhận hàng ($D_{\text{map}} = 30.0\text{m}$). Trọng số $0.45$ ưu tiên xe ở gần.
+- $\text{normDist} = \min\left(1.0, \frac{d_{\text{pickup}}}{D_{\text{map}}}\right)$: Khoảng cách Manhattan chuẩn hóa tới điểm nhận hàng ($D_{\text{map}} = \text{mapWidth} + \text{mapHeight} = 40.0\text{m}$ mặc định trên lưới $24\times 16$, fallback $30.0\text{m}$). Trọng số $0.45$ ưu tiên xe ở gần; kết hợp $\text{normBattery} = \frac{100 - \text{pin}}{100}$ (trọng số $0.25$) và $\text{costLoad} = \min(1, \frac{\text{số việc 60s gần nhất}}{3})$ (trọng số $0.30$).
 - $\text{normBattery} = \frac{100.0 - B}{100.0}$: Độ hao hụt pin chuẩn hóa từ mức pin hiện tại $B \in [0.0, 100.0]\%$. Trọng số $0.25$ phạt xe có pin yếu.
 - $\text{costLoad} = \min\left(1.0, \frac{N_{\text{recent}}}{3.0}\right)$: Hệ số phạt phụ tải dựa trên số lượng đơn hàng xe đã trúng trong 60 giây gần nhất ($N_{\text{recent}}$). Trọng số $0.30$ giúp chia đều nhiệm vụ cho các xe trong đội, tránh tình trạng 1 xe gánh toàn bộ công việc.
 - **Quy tắc an toàn pin**: Nếu $B \le 15.0\%$ (`LOW_BATTERY_THRESHOLD`), xe kiên quyết từ chối nộp thầu và tự động chuyển sang trạng thái `LOW_BATTERY_CHARGING` để quay về trạm sạc.
@@ -354,11 +354,11 @@ stateDiagram-v2
 
 ## 7. Tổng hợp Bộ Kiểm thử Đã Xác Thực (Verification & Test Suite)
 
-Dự án hiện có **85 bài kiểm thử hoàn chỉnh** (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (85/85 PASSED, 0 Failures)**:
+Dự án hiện có **122 bài kiểm thử hoàn chỉnh** trên 42 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (122/122 PASSED, 0 Failures)**:
 
 ```
 [INFO] Results:
-[INFO] Tests run: 85, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -366,26 +366,47 @@ Dự án hiện có **85 bài kiểm thử hoàn chỉnh** (Unit Tests, Integrat
 | :--- | :--- | :---: | :--- |
 | **Layer 1: Codec** | `AgvCodecTest` | 10 | Mã hóa/giải mã, dính gói, vỡ gói, CRC32 phủ 32B header + payload, lật 1 bit senderId/Lamport bị CorruptedFrameException. |
 | **Layer 2: Mesh** | `P2PMeshIntegrationTest` | 3 | Tự khám phá 3 node Full-Mesh, Broadcast ứng dụng, Phát hiện node crash qua Heartbeat timeout. |
-| **Layer 2: Diag** | `PingPongTest` | 2 | Gửi PING (0x04) và nhận phản hồi PONG (0x05) đo RTT hai chiều trên kết nối Netty thật. |
-| **Layer 2: Overlay**| `TopicRouterTest` | 6 | Khớp chủ đề chính xác, khớp wildcard phân cấp (`mutex/*`, `fleet/#`), cô lập lỗi thuê bao (fault-isolation). |
+| **Layer 2: Mesh** | `PeerSessionControlPriorityTest` | 1 | Khi kênh chưa writable, gói điều khiển (`MUTEX_REPLY`) vẫn được ghi còn `POSITION_UPDATE` bị bỏ qua. |
+| **Layer 2: Diag** | `PingPongTest` | 3 | Gửi PING (0x04) và nhận phản hồi PONG (0x05) đo RTT hai chiều trên kết nối Netty thật. |
+| **Layer 2: Overlay**| `TopicRouterTest` | 6 | Khớp chủ đề chính xác, khớp wildcard `"*"` và `"prefix/*"` (`mutex/*`, `task/*`), cô lập lỗi thuê bao (fault-isolation). |
+| **Common / Log** | `Slf4jFormatSpecifierTest` | 1 | Kiểm tra toàn bộ mã nguồn không dùng format specifier SLF4J không hợp lệ như `{.2f}`. |
 | **Layer 3: Clock** | `LamportClockTest` | 3 | Tăng tiến đồng hồ nội bộ, Cập nhật đồng hồ Lamport với timestamp lớn hơn/nhỏ hơn. |
 | **Layer 3: Mutex** | `MutexPayloadTest` | 3 | Serialize/deserialize nhị phân cho `MutexRequestPayload`, `MutexReplyPayload`, `MutexReleasePayload`. |
-| **Layer 3: Mutex** | `RicartAgrawalaTest` | 4 | Mạng 1 node, 2 node đối đầu (phân giải theo Lamport & ID, 0 deadlock), Node crash tự giải phóng, Node tham gia muộn nhận request. |
+| **Layer 3: Mutex** | `RicartAgrawalaTest` | 3 | Mạng 1 node tự cấp quyền, 2 node đối đầu phân giải theo Lamport & ID (0 deadlock), Node crash tự giải phóng. |
+| **Layer 3: Mutex** | `LateJoiningPeerMutexTest` | 1 | Peer C tham gia muộn vẫn phải được hỏi `MUTEX_REQUEST` trước khi A chuyển sang `HELD`. |
 | **Layer 3: Mutex** | `NodeCrashAndFreezeMutexTest` | 2 | Xe sập khi đang HELD ngã tư, Xe bị đóng băng mạng (heartbeat timeout) tự nhả ngã tư. |
-| **Layer 4: CNP** | `CnpPayloadTest` | 4 | Round-trip nhị phân `TaskAnnouncePayload`, `TaskBidPayload`, `TaskAwardPayload`, `TaskCompletePayload`. |
-| **Layer 4: CNP** | `CnpAuctionTest` | 6 | Phạt pin yếu ($\le 15\%$) đi sạc; Đa xe nộp thầu chọn min cost; Xe `BUSY` bỏ qua đấu thầu; Tái phát thầu khi thầu phụ crash. |
-| **Layer 4: CNP** | `BiddingStuckResolutionTest` | 1 | Không có xe nào nộp thầu (0 bids) phát Negative Award và hoàn nguyên trạng thái. |
+| **Layer 4: CNP** | `CnpPayloadTest` | 5 | Round-trip nhị phân `TaskAnnouncePayload`, `TaskBidPayload`, `TaskAwardPayload`, `TaskCompletePayload`. |
+| **Layer 4: CNP** | `CnpAuctionTest` | 5 | Phạt pin yếu ($\le 15\%$) đi sạc; Đa xe nộp thầu chọn min cost; Xe `BUSY` bỏ qua đấu thầu; Tái phát thầu khi thầu phụ crash. |
+| **Layer 4: CNP** | `FairTaskAllocationTest` | 1 | Phân bổ 60 đơn cho 6 xe đa dạng pin bảo đảm cân bằng tải và xe pin yếu từ chối nộp thầu. |
+| **Layer 4: CNP** | `BiddingStuckResolutionTest` | 3 | Không có xe nào nộp thầu (0 bids) phát Negative Award và hoàn nguyên trạng thái. |
 | **Layer 4: CNP** | `TaskCompletionFaultToleranceTest`| 1 | Đơn hàng đã COMPLETED không bị tái phát thầu nhầm khi xe hoàn thành bị crash sau đó. |
 | **Layer 5: Map** | `GridMapTest` | 3 | Kích thước bản đồ, phân loại ô (Obstacle, Intersection, Dock), sinh bản đồ kho mẫu 24x16. |
 | **Layer 5: Path** | `AStarPathfinderTest` | 5 | Đường thẳng, vòng qua kệ hàng tĩnh, tránh xe đỗ động, bao vây không lối đi, điểm xuất phát trùng đích. |
-| **Layer 5: Spatial**| `PeerPositionTableTest` | 2 | Bảng vị trí động, hết hạn TTL theo timeout, hỗ trợ A* né vật cản động phân tán. |
+| **Layer 5: Spatial**| `PeerPositionTableTest` | 4 | Bảng vị trí động, hết hạn TTL theo timeout, hỗ trợ A* né vật cản động phân tán. |
 | **Layer 5: Safe** | `HeadOnCorridorCollisionTest` | 1 | Hai xe đi ngược chiều trong hành lang hẹp tự né tránh không đâm nhau. |
-| **Benchmarks** | `BenchmarkSmokeTest` | 3 | Kiểm thử khói độc lập cho LatencyBenchmark, CodecThroughputBenchmark, MeshThroughputBenchmark. |
+| **Layer 5: Safe** | `HeadOnOpenCorridorLivelockTest` | 1 | Hai xe đối đầu giữa `(3,2)` và `(6,2)` tới đích trong tối đa 40 tick không trùng ô hay hoán đổi vị trí. |
+| **Layer 5: Node** | `AgvNodeRecoverTest` | 1 | Chuỗi `start -> stop -> start -> announceTask` không ném `RejectedExecutionException` và đấu thầu thành công. |
+| **Layer 5: Agent** | `AgvRobotBatterySafetyTest` | 3 | Xe pin yếu không bị kẹt khi nhận thông báo thầu, tự về trạm sạc hoặc hoàn thành đơn đang chạy trước khi sạc. |
+| **Layer 5: Agent** | `AgvRobotChargingDockTest` | 5 | Xe rời trạm hoặc đi ngang trạm sạc không bị kẹt, tự về sạc đạt $\ge 95\%$ khi được gọi về, pin yếu hoặc đỗ sẵn tại trạm. |
+| **Layer 5: Agent** | `AgvRobotRecoverTest` | 2 | `recover()` sau `crash()` đưa mutex từ `HELD` về `RELEASED` trước khi khởi động lại và xóa đơn cũ cùng các cờ trạng thái. |
+| **CLI** | `NodeCliTest` | 4 | Phân tích tham số CLI, cờ `--help`, vòng đời lệnh và ghép mesh/đấu thầu giữa 2 node qua CLI. |
+| **CLI** | `NodeCliMutexNonBlockingTest` | 1 | Hai node CLI giữ kết nối ổn định trong và sau khi giữ khóa mutex 3 giây không chặn luồng mạng. |
+| **CLI** | `NodeCliTaskExecutionTest` | 1 | Node CLI hoàn thành đơn thắng thầu sau ~5 giây, báo chủ thầu, về `IDLE` và đấu thầu tiếp được. |
+| **Headless** | `AutoDemoHeadlessTest` | 1 | Mô phỏng Auto Demo không giao diện với 5 AGV tạo và hoàn thành $\ge 2$ đơn với 0 va chạm. |
+| **Headless** | `FreeRunningSmokeHeadlessTest` | 1 | Chạy thử 20 giây với 5 AGV và 3 đơn đồng thời đạt $\ge 3$ đơn xong, 0 va chạm, không lỗi frame. |
+| **Benchmarks** | `BenchmarkSmokeTest` | 4 | Kiểm thử khói độc lập cho LatencyBenchmark, CodecThroughputBenchmark, MeshThroughputBenchmark. |
 | **Scenarios** | `ScenarioRunnerSmokeTest` | 2 | Kiểm thử kịch bản S2 (Adaptive Auction 5 xe) và S3 (Fault Tolerance 3 biến thể crash). |
+| **UI Driver** | `ContinuousTaskDriverTest` | 2 | Chế độ 1 chu kỳ tự tạm dừng khi hoàn thành 1 đơn và `triggerSingleCycle` cho chạy tiếp đúng 1 chu kỳ. |
+| **UI Driver** | `ContinuousTaskDriverSmokeTest` | 1 | Chạy `ContinuousTaskDriver` headless 6 node tối đa 30 giây: hoàn thành $\ge 5$ đơn, mọi xe đều di chuyển, 0 va chạm. |
+| **UI Layout** | `MapScaleHelperTest` | 3 | Tính `cellSize` theo vùng trống, ánh xạ tọa độ chuột sang ô lưới và kiểm tra co giãn bố cục cửa sổ `1100x650`. |
+| **UI Dialog** | `AgvIdValidationTest` | 1 | `validateAgvId` từ chối ID rỗng, không phải số, $\le 0$, trùng lặp và chấp nhận ID hợp lệ. |
+| **UI Loop** | `PhysicsLoopControllerTest` | 3 | Gọi `restart` nhiều lần vẫn giữ đúng 1 ticker ~4 Hz, bắt tốc độ rời rạc và tạm dừng khi Pause. |
 | **UI Metrics** | `FleetMetricsCollectorTest` | 4 | Ground-truth collision calculation, Mutex wait sliding window, Ping/Pong latency percentiles, CSV export. |
-| **UI Traffic** | `WireTrafficLogTest` | 4 | Buffer vòng 2000 dòng, Bộ lọc Opcode/Node, Pause/Resume, Định dạng file CSV. |
+| **UI Traffic** | `WireTrafficLogTest` | 8 | Buffer vòng 2000 dòng, Bộ lọc Opcode/Node, Pause/Resume, Định dạng file CSV. |
 | **UI Scenarios**| `UiScenarioTest` | 3 | Khởi tạo và điều phối các kịch bản S1 (Head-on), S2 (Adaptive Auction), S3 (Crash recovery). |
-| **Tổng cộng** | | **85** | **Toàn bộ 85 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
+| **UI Scenarios**| `UiScenarioControllerTest` | 3 | Theo dõi stepper tiến trình, trả `FAIL` khi hết thời gian và `PASS` khi S1 hoàn thành với 0 va chạm. |
+| **UI Scenarios**| `S3EvaluationAndReallocationTest` | 4 | Chấm PASS/FAIL thật cho S1, Freeze Network, Hard Crash và chứng minh `CnpEngine` tự tái phát thầu cho AGV 3. |
+| **Tổng cộng** | *(42 test suites)* | **122** | **Toàn bộ 122 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
 
 ---
 
@@ -395,7 +416,7 @@ Dự án hiện có **85 bài kiểm thử hoàn chỉnh** (Unit Tests, Integrat
 Hệ thống giả định kênh truyền thông điểm-tới-điểm giữa hai AGV bất kỳ là tin cậy và đảm bảo thứ tự (FIFO) thông qua giao thức TCP (Netty TCP Sockets). Gói tin không bị suy hao hoặc đảo thứ tự trong điều kiện kết nối hoạt động bình thường.
 
 ### 8.2. Giới hạn của Bộ phát hiện lỗi Heartbeat (Unreliable Failure Detector $\diamond\mathcal{P}$)
-Cơ chế phát hiện node hỏng dựa trên Heartbeat định kỳ ($1000\text{ms}$) và thời gian chờ timeout ($3000\text{ms} - 5000\text{ms}$).
+Cơ chế phát hiện node hỏng kết hợp hai lớp: khi kết nối TCP bị đóng (`channelInactive`), hệ thống phát hiện và loại bỏ peer ngay lập tức; đối với trường hợp peer im lặng/đóng băng mạng, `HeartbeatController` dùng heartbeat định kỳ và timeout (`500 ms` / `1500 ms` mặc định, `400 ms` / `1500 ms` trong `AgvFleetSimulatorApp`, `1000 ms` / `5000 ms` trong `MeshThroughputBenchmark` và `ScenarioRunner`).
 - **Hệ quả phân tán**: Đây là một Unreliable Failure Detector thuộc lớp $\diamond\mathcal{P}$ (Eventually Perfect). Trong môi trường mạng có độ trễ biến động mạnh, phân mảnh mạng (network partition) hoặc hiện tượng GC Pause kéo dài vượt quá timeout, detector có thể nghi ngờ sai một node còn sống là đã chết (*false positive suspicion*).
 - **Rủi ro an toàn của Ricart-Agrawala**: Nếu một node $A$ đang chiếm giữ ngã tư (`HELD`), nhưng bị các peer khác nghi ngờ nhầm là đã chết do chậm Heartbeat và loại bỏ khỏi danh sách `pendingReplies`, node $B$ đang `WANTED` có thể tự động cấp quyền vào ngã tư cho chính nó. Khi đó, tính an toàn (*Safety Property*) của thuật toán loại trừ tương hỗ có thể bị vi phạm (2 xe cùng vào ngã tư). Do đó, trong môi trường công nghiệp thực tế, cần kết hợp cảm biến tiệm cận LiDAR/radar phần cứng độc lập.
 
@@ -405,6 +426,16 @@ Cơ chế phát hiện node hỏng dựa trên Heartbeat định kỳ ($1000\tex
 
 ### 8.4. Kiểm chứng Va chạm Vật lý Thực tế (Ground-Truth Collision Verification)
 - Thay vì chỉ tin cậy vào trạng thái logic phân tán, hệ thống tích hợp bộ giám sát va chạm thực tế (**Ground-Truth Collision Detector**) chạy độc lập ở simulator:
-  - Bán kính an toàn của thân xe AGV: $R = 0.25\text{m}$.
-  - Ngưỡng phát hiện va chạm: $d = \sqrt{(x_1 - x_2)^2 + (y_1 - y_2)^2} \le 0.45\text{m}$.
+  - Bán kính vẽ hiển thị thân xe AGV trên bản đồ: $R = 0.40\text{ ô}$.
+  - Ngưỡng phát hiện va chạm ground-truth (khoảng cách tâm hai xe): $d = \sqrt{(x_1 - x_2)^2 + (y_1 - y_2)^2} < 0.70\text{ ô}$.
   - Toàn bộ kết quả kiểm thử kịch bản S1/S2/S3 đều lấy số liệu từ detector này làm thước đo chứng minh hệ số va chạm bằng 0 (Zero Collisions).
+
+---
+
+## 9. Giới hạn đã biết
+
+- **Chủ thầu sập sau khi giao việc:** Nếu node phát thầu (announcer) sập sau khi gửi `TASK_AWARD`, đơn hàng đang chạy không có cơ chế bầu chủ thầu thay thế để theo dõi tiếp.
+- **Đánh đổi của cơ chế phát hiện rớt peer bằng heartbeat:** Khi mạng chậm kéo dài vượt `heartbeatTimeoutMs` (mặc định `1500 ms`), một node còn sống có thể bị đánh dấu timeout nhầm — đây là đánh đổi chủ đích giữa tính không treo (liveness) và tính an toàn tuyệt đối.
+- **`MUTEX_REPLY` không mang mã yêu cầu:** Giao thức giả định kênh TCP giữa hai peer giữ đúng thứ tự FIFO và loại bỏ peer nếu mất kết nối; không có `requestId` riêng để đối chiếu reply cũ nếu xảy ra trễ bất thường.
+- **Chế độ CLI (`NodeCli`) chỉ giả lập thực thi:** Khi thắng thầu trên CLI, node giả lập làm đơn trong `5 giây` rồi trả `TASK_COMPLETE` và in `[TASK DONE]`, không chạy mô phỏng vật lý trên lưới.
+- **UDP Multicast trong mạng thực:** Cơ chế khám phá peer qua multicast (`239.255.0.1`) chưa mã hóa và có thể bị chặn bởi tường lửa hoặc cấu hình router ở một số môi trường mạng.

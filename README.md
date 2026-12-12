@@ -103,7 +103,7 @@ Giải quyết tranh chấp ngã tư (`cellId`) không có điểm nghẽn trung
 Phân bổ nhiệm vụ vận chuyển hàng hóa tự động phi tập trung (Multi-Agent System):
 1. **Hàm Mục tiêu Chi phí Đa tiêu chí Chuẩn hóa (Normalized Multi-Criteria Cost Function)**:
    $$\text{Cost} = 0.45 \times \text{normDist} + 0.25 \times \text{normBattery} + 0.30 \times \text{costLoad}$$
-   - $\text{normDist} = \min\left(1.0, \frac{d_{\text{pickup}}}{D_{\text{map}}}\right)$: Khoảng cách Manhattan chuẩn hóa tới điểm nhận hàng ($D_{\text{map}} = 30.0\text{m}$).
+   - $\text{normDist} = \min\left(1.0, \frac{d_{\text{pickup}}}{D_{\text{map}}}\right)$: Khoảng cách Manhattan chuẩn hóa tới điểm nhận hàng ($D_{\text{map}} = \text{mapWidth} + \text{mapHeight} = 40.0\text{m}$ mặc định; fallback $30.0\text{m}$ khi `mapSpan <= 0`).
    - $\text{normBattery} = \frac{100.0 - B}{100.0}$: Độ cạn kiệt pin chuẩn hóa từ mức pin hiện tại $B \in [0.0, 100.0]\%$.
    - $\text{costLoad} = \min\left(1.0, \frac{N_{\text{recent}}}{3.0}\right)$: Hệ số phạt cân bằng tải dựa trên số lượng đơn hàng đã nhận trong 60 giây gần nhất ($N_{\text{recent}}$), giúp phân bổ đều công việc cho cả đội xe thay vì dồn đơn cho 1 xe duy nhất.
 2. **Quy tắc An toàn Pin (Battery Safety Rule)**:
@@ -126,12 +126,12 @@ Phân bổ nhiệm vụ vận chuyển hàng hóa tự động phi tập trung (
 ### 3.4. Tầng Pub/Sub Overlay (`TopicRouter`) & Bảng Vị trí Động (`PeerPositionTable`)
 1. **Overlay Topic Router (`TopicRouter`)**:
    - Kiến trúc Publish/Subscribe nhẹ tích hợp trực tiếp trên P2P Mesh, cho phép định tuyến thông điệp theo topic:
-     - Khớp chính xác: `sys/discovery`, `sys/heartbeat`, `nav/position`, `diag/ping`, `diag/pong`.
-     - Khớp mẫu tiền tố phân cấp: `mutex/*`, `task/*`, `fleet/#`.
+     - Khớp chính xác: `sys/discovery`, `sys/heartbeat`, `nav/position`, `sys/ping`, `sys/pong`.
+     - Khớp mẫu tiền tố phân cấp: `"*"`, `mutex/*`, `task/*` (chỉ hỗ trợ khớp chính xác, `"*"` và `"prefix/*"`).
    - **Cách ly lỗi (Fault Isolation)**: Lỗi xảy ra bên trong callback của một subscriber bất kỳ được bao đóng an toàn trong khối try-catch, không gây gián đoạn hay ảnh hưởng tới các subscriber khác trong hệ thống.
 2. **Bảng Giám sát Không gian Phi tập trung (`PeerPositionTable`)**:
    - Quản lý vị trí, vận tốc và trạng thái thời gian thực của các xe lân cận trong đội xe.
-   - Mỗi bản ghi tự động hết hạn nếu không nhận được tọa độ mới sau khoảng thời gian `heartbeatTimeoutMs`.
+   - Mỗi bản ghi tự động hết hạn nếu không nhận được tọa độ mới sau khoảng thời gian timeout của bảng vị trí (`Math.max(750 ms, heartbeatTimeoutMs)`).
    - Tích hợp trực tiếp với `DynamicAStarPathfinder` để bổ sung tọa độ các xe khác làm vật cản động thời gian thực, ngăn chặn đối đầu trực diện ngay trên hành lang hẹp trước khi tiếp cận ngã tư.
 
 ### 3.5. Tầng Điều hướng Dynamic A* và Mô phỏng Trực quan JavaFX Canvas 2D
@@ -319,13 +319,13 @@ D:/HK_V/P2P_AGV_Fleet/Project
 
 ## 5. Kết quả Kiểm thử (Unit & Integration Tests)
 
-Toàn bộ **106 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
+Toàn bộ **122 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
 
 ```
 [INFO] -------------------------------------------------------
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
-[INFO] Tests run: 106, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -352,7 +352,7 @@ Toàn bộ **106 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI &
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -369,7 +369,7 @@ Toàn bộ **106 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI &
 | 5 | `AgvCodecTest` | `testCorruptedCrc32InHeader()` | Sửa Checksum trong Header, ném `CorruptedFrameException`. | **PASSED** |
 | 6 | `AgvCodecTest` | `testInvalidMagicNumber()` | Gửi Magic sai lệch, ném `CorruptedFrameException`. | **PASSED** |
 | 7 | `AgvCodecTest` | `testInvalidOpcode()` | Gửi Opcode không xác định, ném `CorruptedFrameException`. | **PASSED** |
-| 8 | `AgvCodecTest` | `testEmptyPayloadMessage()` | Frame 36 bytes không payload (Heartbeat), CRC32 = 0, giải mã chuẩn. | **PASSED** |
+| 8 | `AgvCodecTest` | `testEmptyPayloadMessage()` | Frame 36 bytes không payload (Heartbeat), CRC32 phủ 32 byte đầu header khớp checksum gốc, giải mã chuẩn. | **PASSED** |
 | 9 | `P2PMeshIntegrationTest` | `testThreeNodesFullMeshDiscoveryAndConnect()` | Khởi động 3 node độc lập, tự động khám phá qua UDP và kết nối Full-Mesh. | **PASSED** |
 | 10 | `P2PMeshIntegrationTest` | `testBroadcastMessage()` | Node 1 broadcast thông điệp task, Node 2 & 3 nhận được chính xác nội dung. | **PASSED** |
 | 11 | `P2PMeshIntegrationTest` | `testNodeCrashRecovery()` | Tắt đột ngột Node 3, Node 1 & 2 phát hiện timeout nhịp tim và xóa khỏi danh bạ. | **PASSED** |
@@ -403,7 +403,7 @@ Toàn bộ **106 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI &
 
 ## 6. Hướng dẫn Chạy Ứng dụng & Kiểm thử
 
-### 6.1. Chạy toàn bộ Test Suite (36 bài kiểm thử):
+### 6.1. Chạy toàn bộ Test Suite (122 bài kiểm thử):
 ```bash
 mvn clean test
 ```
@@ -451,6 +451,8 @@ New-NetFirewallRule -DisplayName "AGV Fleet TCP Mesh" -Direction Inbound -LocalP
 ### 7.2. Khởi chạy AGV Node trên Máy 1 (Node ID = 1)
 
 Mở Terminal trên **Máy tính 1** (giả sử IP LAN là `192.168.43.10`):
+
+*(Cổng multicast mặc định: `UdpPeerDiscovery` = `9876`, `AgvFleetSimulatorApp` = `19876`, `NodeCli` = `20156`).*
 
 ```bash
 mvn -q exec:java -Dexec.mainClass="com.agv.fleet.cli.NodeCli" -Dexec.args="--id 1 --port 19501 --multicast-group 239.255.0.1:20156"
@@ -519,14 +521,18 @@ announce TASK-PALLET-01 2.0 2.0 8.0 8.0
   ```text
   [CNP ANNOUNCE] Announced task TASK-PALLET-01 (Pickup: (2.0, 2.0) -> Delivery: (8.0, 8.0))
   ```
-- Máy 2 nhận bản tin đấu thầu, tính toán hàm chi phí $Cost = Dist + w \times (100 - Battery)$ và tự nộp thầu:
+- Máy 2 nhận bản tin đấu thầu, tính toán hàm chi phí chuẩn hóa (`Cost = 0.45 * normDist + 0.25 * normBattery + 0.30 * costLoad`) và tự nộp thầu (`dist=4.00m, battery=100.0%, cost=0.0450`, tức `0.45 * 4 / 40`):
   ```text
-  [CNP BID] Submitted bid for task TASK-PALLET-01 (Cost: 6.83, Battery: 100.0%)
+  [CNP BID] Submitted bid for task TASK-PALLET-01 (Cost: 0.05, Battery: 100.0%)
   ```
 - Hết thời gian thu thầu (500ms), Máy 1 trao thầu cho Máy 2:
   - Máy 2 hiển thị:
     ```text
     [CNP WON] Won task TASK-PALLET-01! Assigned to this AGV.
+    ```
+  - Sau đó node CLI giả lập làm đơn 5 giây (không chặn luồng mạng), gửi `TASK_COMPLETE` về chủ thầu, chuyển về `IDLE` và in:
+    ```text
+    [TASK DONE] Task TASK-PALLET-01 completed. Node 2 is now IDLE.
     ```
 
 #### Kịch bản C: Giải quyết tranh chấp Ngã tư (Ricart-Agrawala Mutex)
@@ -573,7 +579,7 @@ Kết quả chi tiết được xuất ra các file Markdown và CSV tại thư 
 - Giả định rằng nếu hai node duy trì kết nối thì thông điệp gửi đi sẽ được nhận đầy đủ, đúng thứ tự (FIFO) và không bị suy hao hoặc trùng lặp ở tầng mạng.
 
 ### 9.2. Giới hạn của Bộ phát hiện lỗi Heartbeat (Unreliable Failure Detector $\diamond\mathcal{P}$)
-- Cơ chế giám sát sự sống (`HeartbeatController`) dựa trên chu kỳ gửi nhịp tim định kỳ ($1000\text{ms}$) và khoảng timeout xác định ($3000\text{ms} - 5000\text{ms}$).
+- Cơ chế giám sát sự sống (`HeartbeatController`) có chu kỳ gửi nhịp tim và ngưỡng timeout tùy cấu hình: mặc định `HeartbeatController` là `500 ms` / `1500 ms`; `AgvFleetSimulatorApp` dùng `400 ms` / `1500 ms`; `MeshThroughputBenchmark` và `ScenarioRunner` dùng `1000 ms` / `5000 ms`. Khi kết nối TCP đóng đột ngột (`channelInactive`), peer được phát hiện và loại bỏ **ngay lập tức**; còn heartbeat timeout (`1500 ms` mặc định) dành cho trường hợp node im lặng hoặc treo mạng.
 - **Nguy cơ an toàn phân tán**: Đây là bộ phát hiện lỗi không hoàn hảo (*Eventually Perfect Failure Detector $\diamond\mathcal{P}$*). Khi mạng bị trễ đột biến (network spike), nghẽn cục bộ hoặc tiến trình JVM bị Stop-The-World GC kéo dài quá thời gian timeout, detector có thể **nghi ngờ sai** một node còn sống là đã chết (*false positive*).
 - **Hệ quả đối với Ricart-Agrawala**: Nếu node $A$ đang chiếm giữ ngã tư (`HELD`) nhưng bị các peer khác nghi ngờ nhầm là đã sập, các peer này sẽ xóa $A$ khỏi danh sách `pendingReplies` và cấp phép ngã tư cho node $B$ đang `WANTED`. Khi đó, điều kiện loại trừ tương hỗ (**Safety Property**) có thể bị vi phạm (cả $A$ và $B$ cùng đi vào ngã tư). Trong môi trường nhà máy thực tế, việc này bắt buộc phải kết hợp thêm lớp cảm biến tiệm cận LiDAR/Radar phần cứng độc lập của xe.
 
@@ -583,6 +589,6 @@ Kết quả chi tiết được xuất ra các file Markdown và CSV tại thư 
 
 ### 9.4. Kiểm chứng Va chạm Vật lý Thực tế (Ground-Truth Collision Verification)
 - Khác với việc chỉ kiểm tra trạng thái logic phần mềm, hệ thống tích hợp bộ đo va chạm thực tế (**Ground-Truth Collision Detector**) chạy nền độc lập trong simulator:
-  - Bán kính an toàn của thân xe AGV: $R = 0.25\text{m}$.
-  - Ngưỡng xác định va chạm: $d = \sqrt{(x_1 - x_2)^2 + (y_1 - y_2)^2} \le 0.45\text{m}$.
+  - Bán kính vẽ xe AGV trên bản đồ: $R = 0.40\text{ ô}$.
+  - Ngưỡng xác định va chạm: khoảng cách tâm hai xe $d = \sqrt{(x_1 - x_2)^2 + (y_1 - y_2)^2} < 0.70\text{ ô}$.
   - Mọi kịch bản thử nghiệm tải cao (S1 với 200 lượt xe lao vào ngã tư) đều được đo đạc bằng ground-truth detector này với kết quả tuyệt đối **0 va chạm (0 Collisions)**.

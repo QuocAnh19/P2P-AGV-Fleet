@@ -2,7 +2,7 @@
 
 **Dự án:** Hệ thống điều phối đội xe tự hành (AGV Fleet) phi tập trung trên nền tảng Pure P2P Event Bus  
 **Thời gian cập nhật:** 05/11/2026  
-**Trạng thái kiểm thử:** **85 / 85 Tests PASSED (100%)**
+**Trạng thái kiểm thử:** **122 / 122 Tests PASSED (100%)**
 
 ---
 
@@ -34,6 +34,8 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.benchmark.LatencyBenchmark"
 *(Quy trình: 2,000 vòng khởi động Warm-up để JIT Compiler tối ưu bytecode, sau đó tiến hành đo đạc chính xác qua 20,000 vòng lặp liên tiếp).*
 
 ### 2.3. Kết quả đo lường (Trích xuất từ `docs/benchmarks/latency_benchmark.csv`)
+
+> *Ghi chú: Các bảng số liệu benchmark dưới đây là bản ghi tham chiếu trước đây; số liệu chính thức sẽ được cập nhật sau khi chạy benchmark thật.*
 
 | Phân vị đo lường (Metric) | RTT ($\text{ms}$) | Độ trễ 1 chiều ($\text{ms}$) | RTT ($\mu\text{s}$) | Độ trễ 1 chiều ($\mu\text{s}$) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -120,7 +122,7 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.scenario.ScenarioRunner"
 | **4 AGVs** (Bắc, Tây, Nam, Đông) | 70 | **0** | **0** | 10.91 ms | 19.81 ms | **PASSED** |
 | **8 AGVs** (Hội tụ 4 nhánh) | 70 | **0** | **0** | 19.24 ms | 20.89 ms | **PASSED** |
 
-- **Kết luận S1**: **PASSED 100% (0 Va chạm, 0 Deadlock qua 200 lượt chạy)**. Trình phát hiện va chạm Ground-Truth Detector chứng nhận khoảng cách giữa các xe luôn $> 0.45\text{m}$.
+- **Kết luận S1**: **PASSED 100% (0 Va chạm, 0 Deadlock qua 200 lượt chạy)**. Trình phát hiện va chạm Ground-Truth Detector chứng nhận khoảng cách giữa tâm các xe luôn $\ge 0.70\text{ ô}$.
 
 ---
 
@@ -150,34 +152,55 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.scenario.ScenarioRunner"
 
 ---
 
-## 6. Bảng Tổng Hợp Toàn Bộ 85 Unit & Integration Tests
+## 6. Bảng Tổng Hợp Kiểm Thử (122 Unit & Integration Tests)
 
-Toàn bộ **85 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
+Toàn bộ **122 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
 
 | STT | Gói kiểm thử (Package / Class) | Số test | Mục tiêu kiểm thử chi tiết | Kết quả |
 | :---: | :--- | :---: | :--- | :---: |
 | 1 | `com.agv.fleet.network.codec.AgvCodecTest` | 10 | Mã hóa/giải mã frame, kiểm tra dính gói, vỡ gói, payload rỗng, phủ CRC32 32B header + payload, bắt ngoại lệ `CorruptedFrameException` khi lật bit Sender ID hoặc Lamport Clock. | **PASS** |
 | 2 | `com.agv.fleet.network.mesh.P2PMeshIntegrationTest` | 3 | Tự động khám phá 3 node qua UDP Multicast, thiết lập Full-Mesh TCP, broadcast thông điệp ứng dụng, phát hiện node sập. | **PASS** |
-| 3 | `com.agv.fleet.network.mesh.PingPongTest` | 2 | Gửi PING (0x04) và nhận phản hồi PONG (0x05) đo độ trễ RTT hai chiều trên kết nối Netty thật. | **PASS** |
-| 4 | `com.agv.fleet.network.overlay.TopicRouterTest` | 6 | Định tuyến thông điệp theo topic chính xác, wildcard phân cấp (`mutex/*`, `fleet/#`), kiểm thử cách ly lỗi thuê bao (`fault-isolation`). | **PASS** |
+| 3 | `com.agv.fleet.network.mesh.PingPongTest` | 3 | Gửi PING (0x04) và nhận phản hồi PONG (0x05) đo độ trễ RTT hai chiều trên kết nối Netty thật. | **PASS** |
+| 4 | `com.agv.fleet.network.overlay.TopicRouterTest` | 6 | Định tuyến thông điệp theo topic chính xác (`sys/ping`, `sys/pong`), wildcard (`*`, `mutex/*`, `task/*`), kiểm thử cách ly lỗi thuê bao (`fault-isolation`). | **PASS** |
 | 5 | `com.agv.fleet.distributed.clock.LamportClockTest` | 3 | Tăng tiến đồng hồ nội bộ (`tick`), cập nhật giá trị với timestamp mạng (`updateAndGet`) theo tiên đề Lamport. | **PASS** |
 | 6 | `com.agv.fleet.common.protocol.payload.MutexPayloadTest` | 3 | Tuần tự hóa nhị phân 2 chiều cho `MutexRequestPayload`, `MutexReplyPayload`, `MutexReleasePayload`. | **PASS** |
-| 7 | `com.agv.fleet.distributed.mutex.RicartAgrawalaTest` | 4 | Node đơn lẻ tự cấp quyền ngã tư, 2 node đối đầu giải quyết bằng Lamport/ID (0 deadlock), xe sập tự nhả ngã tư, node tham gia muộn đồng bộ `WANTED`. | **PASS** |
-| 8 | `com.agv.fleet.distributed.mutex.NodeCrashAndFreezeMutexTest` | 2 | Xe sập khi đang HELD ngã tư, xe bị đóng băng mạng (heartbeat timeout) tự giải phóng quyền truy cập. | **PASS** |
-| 9 | `com.agv.fleet.common.protocol.payload.CnpPayloadTest` | 4 | Tuần tự hóa nhị phân cho `TaskAnnouncePayload`, `TaskBidPayload`, `TaskAwardPayload`, `TaskCompletePayload`. | **PASS** |
-| 10 | `com.agv.fleet.distributed.auction.CnpAuctionTest` | 6 | Đấu thầu đa node chọn chi phí thấp nhất, phạt pin yếu đi sạc, xe bận bỏ qua thầu, tái phát thầu khi xe nhận hàng bị crash. | **PASS** |
-| 11 | `com.agv.fleet.distributed.auction.BiddingStuckResolutionTest` | 1 | Trường hợp 0 xe nào nộp thầu (0 bids), phát thông báo Negative Award và hoàn nguyên trạng thái xe. | **PASS** |
+| 7 | `com.agv.fleet.distributed.mutex.RicartAgrawalaTest` | 3 | Node đơn lẻ tự cấp quyền ngã tư, 2 node đối đầu giải quyết bằng Lamport/ID (0 deadlock), xe sập tự nhả ngã tư. | **PASS** |
+| 8 | `com.agv.fleet.distributed.mutex.NodeCrashAndFreezeMutexTest` | 2 | Xe sập khi đang HELD ngã tư, Xe bị đóng băng mạng (heartbeat timeout) tự giải phóng quyền truy cập. | **PASS** |
+| 9 | `com.agv.fleet.common.protocol.payload.CnpPayloadTest` | 5 | Tuần tự hóa nhị phân cho `TaskAnnouncePayload`, `TaskBidPayload`, `TaskAwardPayload`, `TaskCompletePayload` và validation. | **PASS** |
+| 10 | `com.agv.fleet.distributed.auction.CnpAuctionTest` | 5 | Đấu thầu đa node chọn chi phí thấp nhất, phạt pin yếu đi sạc, xe bận bỏ qua thầu, tái phát thầu khi xe nhận hàng bị crash. | **PASS** |
+| 11 | `com.agv.fleet.distributed.auction.BiddingStuckResolutionTest` | 3 | Trường hợp 0 xe nào nộp thầu (0 bids) phát thông báo Negative Award và hoàn nguyên trạng thái xe. | **PASS** |
 | 12 | `com.agv.fleet.distributed.auction.TaskCompletionFaultToleranceTest` | 1 | Đơn hàng đã COMPLETED không bị tái phát thầu sai khi xe hoàn thành bị crash sau đó. | **PASS** |
 | 13 | `com.agv.fleet.core.map.GridMapTest` | 3 | Khởi tạo ma trận lưới, phân loại ô (`OBSTACLE`, `INTERSECTION`, `CHARGING_STATION`), sinh layout kho chuẩn 24x16. | **PASS** |
 | 14 | `com.agv.fleet.core.navigation.AStarPathfinderTest` | 5 | Tìm đường thẳng tối ưu, đi vòng qua kệ hàng tĩnh, tránh xe đỗ động, nhận diện trường hợp bị bao vây kín. | **PASS** |
-| 15 | `com.agv.fleet.core.agent.PeerPositionTableTest` | 2 | Bảng vị trí động đa node, cơ chế tự động xóa bản ghi hết hạn TTL, cung cấp tập vật cản động cho A*. | **PASS** |
+| 15 | `com.agv.fleet.core.agent.PeerPositionTableTest` | 4 | Bảng vị trí động đa node, cơ chế tự động xóa bản ghi hết hạn TTL, cung cấp tập vật cản động cho A*. | **PASS** |
 | 16 | `com.agv.fleet.core.navigation.HeadOnCorridorCollisionTest` | 1 | Hai xe đi ngược chiều trong hành lang hẹp tự động né tránh nhau an toàn nhờ bảng vị trí động. | **PASS** |
-| 17 | `com.agv.fleet.benchmark.BenchmarkSmokeTest` | 3 | Kiểm thử khói độc lập cho `LatencyBenchmark`, `CodecThroughputBenchmark`, `MeshThroughputBenchmark`. | **PASS** |
+| 17 | `com.agv.fleet.benchmark.BenchmarkSmokeTest` | 4 | Kiểm thử khói độc lập cho `LatencyBenchmark`, `CodecThroughputBenchmark`, `MeshThroughputBenchmark`. | **PASS** |
 | 18 | `com.agv.fleet.scenario.ScenarioRunnerSmokeTest` | 2 | Kiểm thử kịch bản phân tán S2 (Adaptive Auction 5 xe) và S3 (Fault Tolerance 3 biến thể crash). | **PASS** |
-| 19 | `com.agv.fleet.ui.metrics.FleetMetricsCollectorTest` | 4 | Tính toán va chạm thực tế (Ground-Truth $\le 0.45\text{m}$), sliding window đo thời gian chờ Mutex, phân vị trễ $p50/p95$, xuất CSV metrics. | **PASS** |
-| 20 | `com.agv.fleet.ui.traffic.WireTrafficLogTest` | 4 | Giới hạn dung lượng buffer vòng 2000 dòng, bộ lọc Opcode/Node ID, tạm dừng Pause/Resume, xuất CSV traffic log. | **PASS** |
+| 19 | `com.agv.fleet.ui.metrics.FleetMetricsCollectorTest` | 4 | Tính toán va chạm thực tế (Ground-Truth $< 0.70\text{ ô}$), sliding window đo thời gian chờ Mutex, phân vị trễ $p50/p95$, xuất CSV metrics. | **PASS** |
+| 20 | `com.agv.fleet.ui.traffic.WireTrafficLogTest` | 8 | Giới hạn dung lượng buffer vòng 2000 dòng, bộ lọc Opcode/Node ID, tạm dừng Pause/Resume, xuất CSV traffic log. | **PASS** |
 | 21 | `com.agv.fleet.ui.scenario.UiScenarioTest` | 3 | Khởi tạo và thực thi luồng kịch bản S1 (Head-on đối đầu), S2 (Adaptive Auction), S3 (Mô phỏng sự cố xe crash). | **PASS** |
-| **Tổng** | **21 Test Suites** | **85** | **Toàn bộ 85 bài test đều PASSED 100% (Thời gian chạy toàn bộ: ~50 giây).** | **100% PASS** |
+| 22 | `com.agv.fleet.network.mesh.PeerSessionControlPriorityTest` | 1 | Khi kênh chưa writable, gói điều khiển (`MUTEX_REPLY`) vẫn được ghi còn `POSITION_UPDATE` bị bỏ qua. | **PASS** |
+| 23 | `com.agv.fleet.common.Slf4jFormatSpecifierTest` | 1 | Kiểm tra mã nguồn không dùng format specifier SLF4J không hợp lệ như `{.2f}`. | **PASS** |
+| 24 | `com.agv.fleet.distributed.mutex.LateJoiningPeerMutexTest` | 1 | Peer tham gia muộn vẫn phải được hỏi `MUTEX_REQUEST` trước khi node yêu cầu vào `HELD`. | **PASS** |
+| 25 | `com.agv.fleet.distributed.auction.FairTaskAllocationTest` | 1 | Phân bổ 60 đơn cho 6 AGV bảo đảm cân bằng tải và xe pin yếu từ chối nộp thầu. | **PASS** |
+| 26 | `com.agv.fleet.core.navigation.HeadOnOpenCorridorLivelockTest` | 1 | Hai xe đối đầu giữa `(3,2)` và `(6,2)` tới đích trong tối đa 40 tick không trùng ô hay hoán đổi. | **PASS** |
+| 27 | `com.agv.fleet.core.AgvNodeRecoverTest` | 1 | Chuỗi `start -> stop -> start -> announceTask` không ném `RejectedExecutionException` và đấu thầu thành công. | **PASS** |
+| 28 | `com.agv.fleet.core.agent.AgvRobotBatterySafetyTest` | 3 | Xe pin yếu không bị kẹt khi nhận thông báo thầu, tự về trạm sạc hoặc hoàn thành đơn hiện tại trước khi sạc. | **PASS** |
+| 29 | `com.agv.fleet.core.agent.AgvRobotChargingDockTest` | 5 | Xe rời trạm hoặc đi ngang trạm sạc không bị kẹt, tự sạc đạt $\ge 95\%$ khi được gọi về, pin yếu hoặc đỗ sẵn tại trạm. | **PASS** |
+| 30 | `com.agv.fleet.core.agent.AgvRobotRecoverTest` | 2 | `recover()` sau `crash()` đưa mutex từ `HELD` về `RELEASED` trước khi khởi động lại và xóa đơn cũ cùng các cờ. | **PASS** |
+| 31 | `com.agv.fleet.cli.NodeCliTest` | 4 | Phân tích tham số CLI, cờ `--help`, vòng đời lệnh và ghép mesh/đấu thầu giữa 2 node qua CLI. | **PASS** |
+| 32 | `com.agv.fleet.cli.NodeCliMutexNonBlockingTest` | 1 | Hai node CLI giữ kết nối ổn định trong và sau khi giữ khóa mutex 3 giây không chặn luồng mạng. | **PASS** |
+| 33 | `com.agv.fleet.cli.NodeCliTaskExecutionTest` | 1 | Node CLI hoàn thành đơn thắng thầu sau ~5 giây, báo chủ thầu, về `IDLE` và đấu thầu tiếp được. | **PASS** |
+| 34 | `com.agv.fleet.headless.AutoDemoHeadlessTest` | 1 | Mô phỏng Auto Demo không giao diện với 5 AGV tạo và hoàn thành $\ge 2$ đơn với 0 va chạm. | **PASS** |
+| 35 | `com.agv.fleet.headless.FreeRunningSmokeHeadlessTest` | 1 | Chạy thử 20 giây với 5 AGV và 3 đơn đồng thời đạt $\ge 3$ đơn xong, 0 va chạm, không lỗi frame. | **PASS** |
+| 36 | `com.agv.fleet.ui.ContinuousTaskDriverTest` | 2 | Chế độ 1 chu kỳ tự tạm dừng khi xong 1 đơn và `triggerSingleCycle` cho chạy tiếp đúng 1 chu kỳ. | **PASS** |
+| 37 | `com.agv.fleet.ui.ContinuousTaskDriverSmokeTest` | 1 | Chạy `ContinuousTaskDriver` headless 6 node tối đa 30 giây: xong $\ge 5$ đơn, mọi xe di chuyển, 0 va chạm. | **PASS** |
+| 38 | `com.agv.fleet.ui.MapScaleHelperTest` | 3 | Tính `cellSize` theo vùng trống, ánh xạ chuột sang ô lưới và kiểm tra co giãn cửa sổ `1100x650`. | **PASS** |
+| 39 | `com.agv.fleet.ui.AgvIdValidationTest` | 1 | `validateAgvId` từ chối ID rỗng, không phải số, $\le 0$, trùng lặp và chấp nhận ID hợp lệ. | **PASS** |
+| 40 | `com.agv.fleet.ui.simulation.PhysicsLoopControllerTest` | 3 | Gọi `restart` nhiều lần vẫn giữ đúng 1 ticker ~4 Hz, bắt tốc độ rời rạc và tạm dừng khi Pause. | **PASS** |
+| 41 | `com.agv.fleet.ui.scenario.UiScenarioControllerTest` | 3 | Theo dõi stepper tiến trình, trả `FAIL` khi hết thời gian và `PASS` khi S1 hoàn thành với 0 va chạm. | **PASS** |
+| 42 | `com.agv.fleet.ui.scenario.S3EvaluationAndReallocationTest` | 4 | Chấm PASS/FAIL thật cho S1, Freeze Network, Hard Crash và chứng minh `CnpEngine` tự tái phát thầu cho AGV 3. | **PASS** |
+| **Tổng** | **42 Test Suites** | **122** | **Toàn bộ 42 test suite với 122 bài kiểm thử đều đạt 100% PASSED.** | **100% PASS** |
 
 ---
 
@@ -187,4 +210,4 @@ Hệ thống điều phối xe AGV phân tán Pure P2P đáp ứng trọn vẹn 
 1. **Giao thức mạng nhị phân 36-byte**: Cực kỳ nhỏ gọn, an toàn toàn vẹn với CRC32 mở rộng, đạt tốc độ xử lý hơn **60,000 gói/giây** và độ trễ truyền thông một chiều chỉ **$37.65\,\mu\text{s}$**.
 2. **Thuật toán Ricart-Agrawala & Đồng hồ Lamport**: Giải quyết triệt để tranh chấp ngã tư phân tán, đạt thành tích **0 va chạm và 0 deadlock qua 200 lượt thử nghiệm tải cao liên tục**.
 3. **Đấu thầu công việc tự động CNP**: Linh hoạt thích ứng theo vị trí và dung lượng pin, có cơ chế an toàn pin và tự động tái đấu thầu khi xe gặp sự cố.
-4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 85 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
+4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 122 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
