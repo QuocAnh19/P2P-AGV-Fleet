@@ -10,6 +10,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
 /**
@@ -47,6 +48,7 @@ public class CodecThroughputBenchmark {
         List<CodecResult> results = new ArrayList<>();
         List<String> headers = List.of("Payload Size", "Frame Size", "Iterations", "Duration (s)", "Throughput (msgs/s)", "Throughput (MB/s)", "Avg Latency (µs)");
         List<List<String>> rows = new ArrayList<>();
+        List<List<String>> csvRows = new ArrayList<>();
 
         Random random = new Random(42);
 
@@ -101,6 +103,15 @@ public class CodecThroughputBenchmark {
                     String.format("%,.2f", mbPerSec),
                     String.format("%.3f", avgLatencyUs)
             ));
+            csvRows.add(List.of(
+                    String.valueOf(payloadSize),
+                    String.valueOf(frameSize),
+                    String.valueOf(measureIterations),
+                    String.format(Locale.US, "%.3f", durationSec),
+                    String.format(Locale.US, "%.1f", msgsPerSec),
+                    String.format(Locale.US, "%.2f", mbPerSec),
+                    String.format(Locale.US, "%.3f", avgLatencyUs)
+            ));
 
             results.add(new CodecResult(payloadSize, frameSize, msgsPerSec, mbPerSec, avgLatencyUs));
         }
@@ -109,7 +120,7 @@ public class CodecThroughputBenchmark {
 
         // Persist to CSV
         List<String> csvHeaders = List.of("Payload_Bytes", "Frame_Bytes", "Iterations", "Duration_sec", "Msgs_per_sec", "MB_per_sec", "Avg_Latency_us");
-        File csv = BenchmarkUtils.writeCsv("codec_throughput.csv", csvHeaders, rows);
+        File csv = BenchmarkUtils.writeCsv("codec_throughput.csv", csvHeaders, csvRows);
         System.out.println("Benchmark results saved to: " + csv.getAbsolutePath());
 
         return results;

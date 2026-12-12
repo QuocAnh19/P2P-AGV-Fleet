@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,12 +30,21 @@ class BenchmarkSmokeTest {
 
     @Test
     @DisplayName("Task 2: CodecThroughputBenchmark runs successfully on EmbeddedChannel")
-    void testCodecThroughputSmoke() {
-        List<CodecThroughputBenchmark.CodecResult> results = CodecThroughputBenchmark.runBenchmark(100, 500);
+    void testCodecThroughputSmoke() throws Exception {
+        List<CodecThroughputBenchmark.CodecResult> results = CodecThroughputBenchmark.runBenchmark(100, 1000);
         assertThat(results).hasSize(4);
         for (CodecThroughputBenchmark.CodecResult res : results) {
             assertThat(res.msgsPerSec()).isPositive();
             assertThat(res.mbPerSec()).isPositive();
+        }
+        File csv = new File("docs/benchmarks/codec_throughput.csv");
+        assertThat(csv).exists().isNotEmpty();
+        List<String> dataLines = Files.readAllLines(csv.toPath()).stream()
+                .filter(l -> !l.startsWith("#") && !l.isBlank())
+                .toList();
+        assertThat(dataLines).hasSize(5);
+        for (String line : dataLines) {
+            assertThat(line.split(",", -1)).hasSize(7);
         }
     }
 
