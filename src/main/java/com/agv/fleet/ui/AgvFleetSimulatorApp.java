@@ -2538,6 +2538,18 @@ public class AgvFleetSimulatorApp extends Application {
         dialog.getDialogPane().setContent(grid);
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
+        Button okBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+        okBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+            List<Long> existingIds = robots.stream().map(AgvRobot::getNodeId).toList();
+            String error = validateAgvId(idField.getText(), existingIds);
+            if (error != null) {
+                event.consume();
+                Alert alert = new Alert(Alert.AlertType.ERROR, error);
+                alert.initOwner(primaryStage);
+                alert.showAndWait();
+            }
+        });
+
         dialog.setResultConverter(btn -> {
             if (btn == ButtonType.OK) {
                 long nodeId = Long.parseLong(idField.getText().trim());
@@ -2550,6 +2562,25 @@ public class AgvFleetSimulatorApp extends Application {
         });
 
         dialog.showAndWait();
+    }
+
+    static String validateAgvId(String rawInput, Collection<Long> existingIds) {
+        if (rawInput == null || rawInput.trim().isEmpty()) {
+            return "ID xe AGV không được để trống.";
+        }
+        long nodeId;
+        try {
+            nodeId = Long.parseLong(rawInput.trim());
+        } catch (NumberFormatException e) {
+            return "ID xe AGV phải là số nguyên hợp lệ.";
+        }
+        if (nodeId <= 0) {
+            return "ID xe AGV phải là số nguyên lớn hơn 0.";
+        }
+        if (existingIds != null && existingIds.contains(nodeId)) {
+            return "ID xe AGV #" + nodeId + " đã tồn tại trong đội xe.";
+        }
+        return null;
     }
 
     private void toggleAutoDemo() {
