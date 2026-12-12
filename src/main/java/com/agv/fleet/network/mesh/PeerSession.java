@@ -1,6 +1,7 @@
 package com.agv.fleet.network.mesh;
 
 import com.agv.fleet.common.protocol.AgvMessage;
+import com.agv.fleet.common.protocol.Opcode;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 
@@ -50,10 +51,18 @@ public class PeerSession {
         if (!isActive()) {
             throw new IllegalStateException("Cannot send message: Peer " + peerId + " channel is inactive");
         }
-        if (!channel.isWritable()) {
+        if (!channel.isWritable() && !isControlOpcode(message.getOpcode())) {
             return channel.newFailedFuture(new java.io.IOException("Channel socket buffer full"));
         }
         return channel.writeAndFlush(message);
+    }
+
+    private static boolean isControlOpcode(Opcode opcode) {
+        return opcode == Opcode.MUTEX_REQUEST
+                || opcode == Opcode.MUTEX_REPLY
+                || opcode == Opcode.MUTEX_RELEASE
+                || opcode == Opcode.TASK_AWARD
+                || opcode == Opcode.TASK_COMPLETE;
     }
 
     /**
