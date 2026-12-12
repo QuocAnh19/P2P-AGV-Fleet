@@ -281,22 +281,14 @@ public class NodeCli {
                     } else {
                         cellId = parts[1];
                     }
-                    System.out.printf("Initiating mutex request for cell %s...%n", cellId);
-                    CompletableFuture<Void> future = agvNode.acquireIntersection(cellId);
-                    future.thenRun(() -> {
-                        System.out.printf("Holding intersection %s for 3 seconds...%n", cellId);
-                        try {
-                            Thread.sleep(3000);
-                        } catch (InterruptedException ignored) {}
-                        agvNode.releaseIntersection(cellId);
-                    });
+                    requestAndAutoReleaseMutex(cellId);
                 } else {
                     System.out.println("Usage: mutex <cellId> OR mutex <x> <y>");
                 }
             }
             case "release" -> {
                 if (parts.length >= 2) {
-                    String cellId = parts[1];
+                    String cellId = String.join(" ", Arrays.copyOfRange(parts, 1, parts.length));
                     agvNode.releaseIntersection(cellId);
                 } else {
                     System.out.println("Usage: release <cellId>");
@@ -323,6 +315,19 @@ public class NodeCli {
             }
             default -> System.out.println("Unknown command: '" + cmd + "'. Type 'help' for instructions.");
         }
+    }
+
+    CompletableFuture<Void> requestAndAutoReleaseMutex(String cellId) {
+        AgvNode node = this.agvNode;
+        System.out.printf("Initiating mutex request for cell %s...%n", cellId);
+        CompletableFuture<Void> future = node.acquireIntersection(cellId);
+        return future.thenRunAsync(() ->
+                System.out.printf("Holding intersection %s for 3 seconds...%n", cellId)
+        ).thenRunAsync(() -> {
+            if (running && this.agvNode == node) {
+                node.releaseIntersection(cellId);
+            }
+        }, CompletableFuture.delayedExecutor(3, TimeUnit.SECONDS));
     }
 
     private void printBanner() {
