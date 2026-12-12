@@ -1165,9 +1165,6 @@ public class AgvFleetSimulatorApp extends Application {
                     r2.crash();
                     scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tái phát thầu cho AGV 3...");
                     scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tự thu hồi và tái phát thầu cho AGV 3 tiếp quản...");
-                    CompletableFuture.delayedExecutor(800, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                        r1.getNode().announceTask(task);
-                    }));
                 }));
             }));
         } else if ("Freeze Network".equals(variant)) {
@@ -1182,15 +1179,6 @@ public class AgvFleetSimulatorApp extends Application {
                 scenarioBannerOverlay.updateStepBanner("Bước 2/2: ⏳ AGV 2 ngừng gửi heartbeat. AGV 1 đếm ngược timeout phát hiện rớt mạng...");
                 s3CrashTimestamp = System.currentTimeMillis();
                 r2.getNode().freezeNetwork();
-
-                CompletableFuture.delayedExecutor(2200, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                    if (!s3Finished && scenarioController.isRunning()) {
-                        s3Finished = true;
-                        long elapsed = System.currentTimeMillis() - s3CrashTimestamp;
-                        UiScenarioResult res = scenarioController.finishS3Scenario("Freeze Network", true, elapsed);
-                        scenarioBannerOverlay.showVerdict(res);
-                    }
-                }));
             }));
         } else {
             // Crash Holding Mutex (Default)
@@ -1370,66 +1358,24 @@ public class AgvFleetSimulatorApp extends Application {
                 }
             }
 
-            // 3. Check S1 Scenario Completion (Requirement 9: all reached/idle & no mutex held/waited)
+            // 3. Check S1 Scenario Completion & Timeout via UiScenarioController
             if (scenarioController.isRunning() && scenarioController.getActiveScenario() == UiScenarioType.S1_HEAD_ON_INTERSECTION) {
-                if (scenarioController.getCurrentStep() >= 2) {
-                    List<Long> blockingVehicles = new ArrayList<>();
-                    boolean allDone = !robots.isEmpty();
-                    for (AgvRobot r : robots) {
-                        boolean reached = r.getRemainingPath().isEmpty() || r.getState() == AgentState.IDLE;
-                        boolean hasMutex = r.getHeldIntersection() != null || r.getWaitingIntersection() != null || r.getState() == AgentState.WAITING_MUTEX;
-                        if (!reached || hasMutex) {
-                            allDone = false;
-                            blockingVehicles.add(r.getNodeId());
-                        }
-                    }
-                    if (!allDone && log.isDebugEnabled()) {
-                        log.debug("S1 waiting for robots: {}", blockingVehicles);
-                    }
-                    if (allDone) {
-                        Platform.runLater(() -> {
-                            UiScenarioResult res = scenarioController.finishS1Scenario(
-                                    true,
-                                    metricsCollector.getGroundTruthCollisions(),
-                                    metricsCollector.getAverageMutexWaitTimeMs()
-                            );
-                            scenarioBannerOverlay.showVerdict(res);
-                        });
-                    }
-                }
+                scenarioController.evaluateS1(robots).ifPresent(res ->
+                        Platform.runLater(() -> scenarioBannerOverlay.showVerdict(res)));
             }
 
-            // 4. Check S3 Scenario Completion (Requirement: auto evaluate recovery & show PASS verdict)
+            // 4. Check S3 Scenario Completion & Timeout via UiScenarioController
             if (scenarioController.isRunning() && scenarioController.getActiveScenario() == UiScenarioType.S3_CRASH_RECOVERY && !s3Finished) {
-                if ("Crash Holding Mutex".equals(s3ActiveVariant) && scenarioController.getCurrentStep() >= 2) {
-                    robots.stream().filter(r -> r.getNodeId() == 2L).findFirst().ifPresent(r2 -> {
-                        boolean crossedIntersection = r2.getCurrentGridPos().y() >= 8 || r2.getRenderY() >= 7.8;
-                        boolean reached = r2.getRemainingPath().isEmpty() || r2.getState() == AgentState.IDLE;
-                        boolean freeOfMutex = r2.getHeldIntersection() == null && r2.getWaitingIntersection() == null;
-
-                        if ((crossedIntersection || reached) && freeOfMutex) {
-                            s3Finished = true;
-                            Platform.runLater(() -> {
-                                long recoveryMs = Math.max(100, System.currentTimeMillis() - s3CrashTimestamp);
-                                UiScenarioResult res = scenarioController.finishS3Scenario("Crash khi giữ ngã tư", true, recoveryMs);
-                                scenarioBannerOverlay.showVerdict(res);
-                            });
-                        }
-                    });
-                } else if ("Hard Crash".equals(s3ActiveVariant) && scenarioController.getCurrentStep() >= 2) {
-                    robots.stream().filter(r -> r.getNodeId() == 3L).findFirst().ifPresent(r3 -> {
-                        if (r3.getState() == AgentState.MOVING || r3.getState() == AgentState.BUSY || r3.getCurrentTask() != null) {
-                            if (System.currentTimeMillis() - s3CrashTimestamp > 2500) {
-                                s3Finished = true;
-                                Platform.runLater(() -> {
-                                    long recoveryMs = System.currentTimeMillis() - s3CrashTimestamp;
-                                    UiScenarioResult res = scenarioController.finishS3Scenario("Sập xe nhận việc", true, recoveryMs);
-                                    scenarioBannerOverlay.showVerdict(res);
-                                });
-                            }
-                        }
-                    });
-                }
+                Optional<UiScenarioResult> s3Res = switch (s3ActiveVariant) {
+                    case "Crash Holding Mutex" -> scenarioController.evaluateCrashHoldingMutex(robots, 2L, s3CrashTimestamp);
+                    case "Hard Crash" -> scenarioController.evaluateHardCrash(robots, 3L, "TASK-REALLOC-S3", s3CrashTimestamp);
+                    case "Freeze Network" -> scenarioController.evaluateFreezeNetwork(robots, 1L, 2L, s3CrashTimestamp);
+                    default -> Optional.empty();
+                };
+                s3Res.ifPresent(res -> {
+                    s3Finished = true;
+                    Platform.runLater(() -> scenarioBannerOverlay.showVerdict(res));
+                });
             }
         } catch (Exception e) {
             log.error("Error in physics simulation tick", e);

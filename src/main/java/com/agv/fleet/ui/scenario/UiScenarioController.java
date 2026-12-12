@@ -1,5 +1,7 @@
 package com.agv.fleet.ui.scenario;
 
+import com.agv.fleet.core.agent.AgentState;
+import com.agv.fleet.core.agent.AgvRobot;
 import com.agv.fleet.ui.metrics.FleetMetricsCollector;
 
 import java.util.*;
@@ -83,6 +85,96 @@ public class UiScenarioController {
 
     public boolean isTimedOut() {
         return running && getElapsedMs() >= SCENARIO_TIMEOUT_MS;
+    }
+
+    void setScenarioStartTimeMsForTest(long startTimeMs) {
+        this.scenarioStartTimeMs = startTimeMs;
+    }
+
+    public Optional<UiScenarioResult> evaluateS1(List<AgvRobot> robots) {
+        if (!running || activeScenario != UiScenarioType.S1_HEAD_ON_INTERSECTION || currentStep < 2) {
+            return Optional.empty();
+        }
+        if (isTimedOut()) {
+            StringBuilder reason = new StringBuilder("Quá thời gian 30s ở bước " + currentStep);
+            List<Long> waitingAgvs = robots.stream()
+                    .filter(r -> r.getState() == AgentState.WAITING_MUTEX || r.getWaitingIntersection() != null)
+                    .map(AgvRobot::getNodeId)
+                    .toList();
+            if (!waitingAgvs.isEmpty()) {
+                reason.append("; xe còn WAITING_MUTEX: ").append(waitingAgvs);
+            }
+            return Optional.of(failWithTimeout(reason.toString()));
+        }
+        boolean allDone = !robots.isEmpty();
+        for (AgvRobot r : robots) {
+            boolean reached = r.getRemainingPath().isEmpty() || r.getState() == AgentState.IDLE;
+            boolean hasMutex = r.getHeldIntersection() != null || r.getWaitingIntersection() != null || r.getState() == AgentState.WAITING_MUTEX;
+            if (!reached || hasMutex) {
+                allDone = false;
+                break;
+            }
+        }
+        if (allDone) {
+            return Optional.of(finishS1Scenario(true,
+                    metricsCollector.getGroundTruthCollisions(),
+                    metricsCollector.getAverageMutexWaitTimeMs()));
+        }
+        return Optional.empty();
+    }
+
+    public Optional<UiScenarioResult> evaluateFreezeNetwork(List<AgvRobot> robots, long monitorNodeId, long frozenNodeId, long freezeStartMs) {
+        if (!running || activeScenario != UiScenarioType.S3_CRASH_RECOVERY || currentStep < 2 || freezeStartMs <= 0) {
+            return Optional.empty();
+        }
+        if (isTimedOut()) {
+            return Optional.of(failWithTimeout("AGV " + monitorNodeId + " chưa loại AGV " + frozenNodeId + " khỏi danh sách peer trước khi hết hạn."));
+        }
+        AgvRobot monitor = robots.stream().filter(r -> r.getNodeId() == monitorNodeId).findFirst().orElse(null);
+        if (monitor != null && monitor.getNode() != null) {
+            boolean peerRemoved = monitor.getNode().getActivePeers().stream()
+                    .noneMatch(p -> p.getPeerId() == frozenNodeId);
+            if (peerRemoved) {
+                long elapsed = Math.max(1L, System.currentTimeMillis() - freezeStartMs);
+                return Optional.of(finishS3Scenario("Freeze Network", true, elapsed));
+            }
+        }
+        return Optional.empty();
+    }
+
+    public Optional<UiScenarioResult> evaluateHardCrash(List<AgvRobot> robots, long backupNodeId, String expectedTaskId, long crashTimestampMs) {
+        if (!running || activeScenario != UiScenarioType.S3_CRASH_RECOVERY || currentStep < 2 || crashTimestampMs <= 0) {
+            return Optional.empty();
+        }
+        if (isTimedOut()) {
+            return Optional.of(failWithTimeout("AGV " + backupNodeId + " chưa nhận lại đơn " + expectedTaskId + " trước khi hết hạn."));
+        }
+        AgvRobot backup = robots.stream().filter(r -> r.getNodeId() == backupNodeId).findFirst().orElse(null);
+        if (backup != null && backup.getCurrentTask() != null && expectedTaskId.equals(backup.getCurrentTask().getTaskId())) {
+            long elapsed = Math.max(1L, System.currentTimeMillis() - crashTimestampMs);
+            return Optional.of(finishS3Scenario("Sập xe nhận việc", true, elapsed));
+        }
+        return Optional.empty();
+    }
+
+    public Optional<UiScenarioResult> evaluateCrashHoldingMutex(List<AgvRobot> robots, long waitingNodeId, long crashTimestampMs) {
+        if (!running || activeScenario != UiScenarioType.S3_CRASH_RECOVERY || currentStep < 2 || crashTimestampMs <= 0) {
+            return Optional.empty();
+        }
+        if (isTimedOut()) {
+            return Optional.of(failWithTimeout("AGV " + waitingNodeId + " chưa vượt qua ngã tư trước khi hết hạn."));
+        }
+        AgvRobot waiting = robots.stream().filter(r -> r.getNodeId() == waitingNodeId).findFirst().orElse(null);
+        if (waiting != null) {
+            boolean crossedIntersection = waiting.getCurrentGridPos().y() >= 8 || waiting.getRenderY() >= 7.8;
+            boolean reached = waiting.getRemainingPath().isEmpty() || waiting.getState() == AgentState.IDLE;
+            boolean freeOfMutex = waiting.getHeldIntersection() == null && waiting.getWaitingIntersection() == null;
+            if ((crossedIntersection || reached) && freeOfMutex) {
+                long recoveryMs = Math.max(100L, System.currentTimeMillis() - crashTimestampMs);
+                return Optional.of(finishS3Scenario("Crash khi giữ ngã tư", true, recoveryMs));
+            }
+        }
+        return Optional.empty();
     }
 
     public void startS1Scenario(int vehicleCount) {
