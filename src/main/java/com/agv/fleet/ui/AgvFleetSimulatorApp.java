@@ -135,6 +135,7 @@ public class AgvFleetSimulatorApp extends Application {
     private final List<FlyingPacket> flyingPackets = new CopyOnWriteArrayList<>();
     private volatile String presentationBannerText = null;
     private volatile long presentationBannerExpiryMs = 0;
+    private volatile boolean readyBannerVisible = true;
 
     public void setPresentationBanner(String message) {
         this.presentationBannerText = message;
@@ -236,6 +237,7 @@ public class AgvFleetSimulatorApp extends Application {
             @Override
             public void onScenarioStarted(UiScenarioType type, String banner) {
                 lastRunScenarioType = type;
+                readyBannerVisible = false;
                 if (autoDriver != null) {
                     autoDriver.setEnabled(false);
                 }
@@ -316,6 +318,7 @@ public class AgvFleetSimulatorApp extends Application {
                 () -> new ArrayList<>(robots),
                 () -> map,
                 t -> {
+                    readyBannerVisible = false;
                     cnpVisualTaskId = t.getTaskId();
                     Platform.runLater(() -> allTasks.add(t));
                 },
@@ -327,7 +330,7 @@ public class AgvFleetSimulatorApp extends Application {
                 },
                 task -> Platform.runLater(() -> onSingleCycleCompleted(task)),
                 2000, 42L);
-        autoDriver.setRemainingCycles(1);
+        configureReadyAutoDriver(autoDriver);
         autoDriver.start();
 
         // 6. Start Render & Simulation loops
@@ -414,11 +417,11 @@ public class AgvFleetSimulatorApp extends Application {
 
         controlGroup.getChildren().addAll(pauseFleetBtn, stepModeBtn, speedLabel, speedSlider, speedValLabel);
 
-        // 3. Group: Demo tự động (Mặc định chạy 1 chu kỳ rồi dừng để phân tích)
-        autoDemoBtn = new ToggleButton("⏹ Dừng chu kỳ");
-        autoDemoBtn.setSelected(true);
-        autoDemoBtn.setStyle("-fx-background-color: #F59E0B; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
-        Tooltip.install(autoDemoBtn, new Tooltip("Đang chạy 1 chu kỳ mục tiêu rồi tự dừng để phân tích P2P. Bấm để dừng [Phím C]"));
+        // 3. Group: Demo tự động (Tắt lúc mở; đội xe ở trạng thái SẴN SÀNG)
+        autoDemoBtn = new ToggleButton("▶ Bắt đầu Auto Demo");
+        autoDemoBtn.setSelected(false);
+        autoDemoBtn.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
+        Tooltip.install(autoDemoBtn, new Tooltip("Đội xe đang sẵn sàng. Bấm để bắt đầu chạy Auto Demo [Phím C]"));
         autoDemoBtn.setOnAction(e -> toggleAutoDemo());
 
         // 4. Group: Trình chiếu
@@ -464,6 +467,7 @@ public class AgvFleetSimulatorApp extends Application {
         RadioMenuItem continuousItem = new RadioMenuItem("Chế độ: Chạy liên tục (Continuous)");
         continuousItem.setToggleGroup(autoModeGroup);
         continuousItem.setOnAction(e -> {
+            readyBannerVisible = false;
             if (autoDriver != null) {
                 autoDriver.setContinuous(true);
             }
@@ -1859,8 +1863,14 @@ public class AgvFleetSimulatorApp extends Application {
         // 10. Draw Live Event Feed (Requirement 11)
         drawLiveEventFeed(gc);
 
-        // 11. Draw Presentation Banner (Top Center)
+        // 11. Draw Presentation Banner (Top Center) or Ready State Banner
+        String activeBanner = null;
         if (presentationBannerText != null && now < presentationBannerExpiryMs) {
+            activeBanner = presentationBannerText;
+        } else if (readyBannerVisible && !scenarioController.isRunning()) {
+            activeBanner = "SẴN SÀNG - bấm Bắt đầu Auto Demo để chạy";
+        }
+        if (activeBanner != null) {
             double bannerW = Math.min(720, canvas.getWidth() - 40);
             double bannerH = 34.0;
             double bannerX = (canvas.getWidth() - bannerW) / 2.0;
@@ -1874,7 +1884,7 @@ public class AgvFleetSimulatorApp extends Application {
 
             gc.setFill(Color.web("#FDE047"));
             gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, presentationModeActive ? 14 : 12));
-            gc.fillText("📢 " + presentationBannerText, bannerX + 14, bannerY + 22);
+            gc.fillText("📢 " + activeBanner, bannerX + 14, bannerY + 22);
         }
     }
 
@@ -1997,23 +2007,34 @@ public class AgvFleetSimulatorApp extends Application {
     // =========================================================================
     // 11. FLEET TELEMETRY & ROBOT CREATION
     // =========================================================================
+    record InitialRobotSpec(long nodeId, GridPoint position, double battery, String model) {}
+
+    static List<InitialRobotSpec> defaultInitialFleetSpecs() {
+        return List.of(
+                new InitialRobotSpec(1L, new GridPoint(0, 1), 100.0, "Pallet AGV-1"),
+                new InitialRobotSpec(2L, new GridPoint(0, 2), 100.0, "Forklift AGV-2"),
+                new InitialRobotSpec(3L, new GridPoint(0, 13), 100.0, "Tugger AGV-3"),
+                new InitialRobotSpec(4L, new GridPoint(0, 14), 100.0, "Unit-Load AGV-4"),
+                new InitialRobotSpec(5L, new GridPoint(23, 1), 100.0, "Compact AGV-5"),
+                new InitialRobotSpec(6L, new GridPoint(23, 2), 100.0, "Heavy Cargo AGV-6")
+        );
+    }
+
+    static void configureReadyAutoDriver(ContinuousTaskDriver driver) {
+        if (driver != null) {
+            driver.setRemainingCycles(0);
+            driver.setEnabled(false);
+        }
+    }
+
     private void initFleet() {
         map.setCellType(4, 12, CellType.EMPTY);
         map.setCellType(3, 12, CellType.EMPTY);
-        AgvRobot r1 = createAndStartRobot(1L, new GridPoint(2, 2), 95.0, "Pallet AGV-1", 1.0);
-        AgvRobot r2 = createAndStartRobot(2L, new GridPoint(8, 2), 80.0, "Forklift AGV-2", 1.0);
-        AgvRobot r3 = createAndStartRobot(3L, new GridPoint(14, 6), 65.0, "Tugger AGV-3", 1.0);
-        AgvRobot r4 = createAndStartRobot(4L, new GridPoint(20, 10), 50.0, "Unit-Load AGV-4", 1.0);
-        AgvRobot r5 = createAndStartRobot(5L, new GridPoint(4, 12), 40.0, "Compact AGV-5", 1.0);
-        AgvRobot r6 = createAndStartRobot(6L, new GridPoint(18, 14), 30.0, "Heavy Cargo AGV-6", 1.0);
+        for (InitialRobotSpec spec : defaultInitialFleetSpecs()) {
+            createAndStartRobot(spec.nodeId(), spec.position(), spec.battery(), spec.model(), 1.0);
+        }
         nextNodeId.set(7);
         interconnectAllRobots();
-
-        // Khởi động di chuyển ngay lập tức để màn hình luôn có xe lăn bánh ngay khi mở app
-        // Các điểm đến đều là ô hành lang di chuyển được (walkable aisle)
-        r1.setDestination(new GridPoint(12, 2));
-        r2.setDestination(new GridPoint(7, 6));
-        r3.setDestination(new GridPoint(2, 6));
     }
 
     private void stopAndClearFleet() {
@@ -2040,17 +2061,13 @@ public class AgvFleetSimulatorApp extends Application {
             pauseFleetBtn.setStyle("-fx-background-color: #334155; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 3 8 3 8; -fx-cursor: hand; -fx-background-radius: 4px;");
         }
         initFleet();
-        if (autoDriver != null) {
-            if (autoDriver.isContinuous()) {
-                autoDriver.setContinuous(true);
-            } else {
-                autoDriver.setRemainingCycles(1);
-                if (autoDemoBtn != null) {
-                    autoDemoBtn.setSelected(true);
-                    autoDemoBtn.setText("⏹ Dừng chu kỳ");
-                    autoDemoBtn.setStyle("-fx-background-color: #F59E0B; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
-                }
-            }
+        presentationBannerText = null;
+        readyBannerVisible = true;
+        configureReadyAutoDriver(autoDriver);
+        if (autoDemoBtn != null) {
+            autoDemoBtn.setSelected(false);
+            autoDemoBtn.setText("▶ Bắt đầu Auto Demo");
+            autoDemoBtn.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
         }
     }
 
@@ -2467,6 +2484,7 @@ public class AgvFleetSimulatorApp extends Application {
                 allTasks.add(task);
                 Optional<AgvRobot> announcer = robots.stream().filter(r -> !r.isCrashed()).findFirst();
                 if (announcer.isPresent()) {
+                    readyBannerVisible = false;
                     cnpVisualAnnouncerId = announcer.get().getNodeId();
                     cnpVisualTaskId = task.getTaskId();
                     cnpVisualBids.clear();
@@ -2629,10 +2647,11 @@ public class AgvFleetSimulatorApp extends Application {
             boolean active = autoDemoBtn.isSelected();
             autoDriver.setEnabled(active);
             if (active) {
+                readyBannerVisible = false;
                 autoDemoBtn.setText("⏹ Dừng Auto Demo");
                 autoDemoBtn.setStyle("-fx-background-color: #10B981; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
             } else {
-                autoDemoBtn.setText("▶ Bắt đầu demo (Auto)");
+                autoDemoBtn.setText("▶ Bắt đầu Auto Demo");
                 autoDemoBtn.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
             }
         } else {
@@ -2642,11 +2661,12 @@ public class AgvFleetSimulatorApp extends Application {
                 autoDriver.setEnabled(false);
                 autoDriver.setRemainingCycles(0);
                 autoDemoBtn.setSelected(false);
-                autoDemoBtn.setText("▶ Chạy 1 chu kỳ");
-                autoDemoBtn.setStyle("-fx-background-color: #0284C7; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
+                autoDemoBtn.setText("▶ Bắt đầu Auto Demo");
+                autoDemoBtn.setStyle("-fx-background-color: #059669; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
                 addLiveFeed("Đã dừng chu kỳ mục tiêu theo yêu cầu.", Color.web("#94A3B8"));
             } else {
                 // Đang dừng -> Kích hoạt chạy 1 chu kỳ
+                readyBannerVisible = false;
                 autoDemoBtn.setSelected(true);
                 autoDemoBtn.setText("⏹ Dừng chu kỳ");
                 autoDemoBtn.setStyle("-fx-background-color: #F59E0B; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 4 10 4 10; -fx-cursor: hand; -fx-background-radius: 5px;");
@@ -2670,6 +2690,7 @@ public class AgvFleetSimulatorApp extends Application {
 
     private void triggerRandomTaskAnnouncement() {
         if (autoDriver != null) {
+            readyBannerVisible = false;
             Task t = autoDriver.announceRandomTask();
             if (t != null) {
                 addLiveFeed("Phát thầu nhiệm vụ: " + t.getTaskId(), Color.web("#38BDF8"));

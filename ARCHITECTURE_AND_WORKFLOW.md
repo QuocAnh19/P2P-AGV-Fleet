@@ -252,13 +252,12 @@ Trong đó:
 ### 5.3. Bộ Điều Phối Tác Vụ Tự Động & Chế Độ 1 Chu Kỳ Mục Tiêu (`ContinuousTaskDriver`)
 
 Để phục vụ trình diễn, kiểm thử và phân tích luồng dữ liệu P2P chuyên sâu:
-1. **Chế độ 1 Chu kỳ Mục tiêu (Single Task Cycle Mode - Mặc định khi khởi động)**:
-   - Khi ứng dụng vừa chạy, hệ thống phát thầu đúng 1 đơn hàng mục tiêu.
-   - Xe trúng thầu di chuyển đến điểm lấy hàng, xin quyền ngã tư Ricart-Agrawala, vận chuyển đến điểm giao và cập nhật `COMPLETED`.
-   - Ngay khi hoàn tất đơn hàng, hệ thống **tự động dừng phát việc mới**, hiển thị thông báo kết thúc chu kỳ trên banner và live feed để người dùng dừng lại phân tích luồng gửi/nhận và các bản tin nhị phân.
-2. **Khả năng Điều khiển Linh hoạt**:
-   - Bấm nút **`▶ Chạy tiếp 1 chu kỳ`** (hoặc nhấn phím tắt **`[C]`**) để chạy thêm 1 chu kỳ mục tiêu tiếp theo.
-   - Chuyển đổi sang **Chế độ Chạy liên tục (Continuous Mode)** qua menu tiện ích `⋯` khi muốn quan sát đội xe vận hành liên tục không ngừng nghỉ.
+1. **Trạng thái SẴN SÀNG khi khởi động (hoặc bấm `[R]` đặt lại)**:
+   - 6 AGV khởi tạo với pin `100%` đỗ tại 6 trạm sạc `(0,1)`, `(0,2)`, `(0,13)`, `(0,14)`, `(23,1)`, `(23,2)` ở trạng thái `IDLE`, không tự di chuyển.
+   - `ContinuousTaskDriver` mặc định tắt (`remainingCycles = 0`, `enabled = false`), banner hiện `"SẴN SÀNG - bấm Bắt đầu Auto Demo để chạy"`, nút điều khiển hiện **`▶ Bắt đầu Auto Demo`** (vẫn cho phép phát đơn thủ công).
+2. **Các chế độ chạy sau khi bấm nút**:
+   - **Chế độ 1 Chu kỳ Mục tiêu (mặc định khi bấm `▶ Bắt đầu Auto Demo` hoặc phím `[C]`)**: nút chuyển sang `⏹ Dừng chu kỳ`, hệ thống phát thầu đúng 1 đơn hàng mục tiêu; ngay khi xe hoàn thành (`COMPLETED`), hệ thống tự động dừng phát việc mới, hiển thị thông báo kết thúc chu kỳ và đổi nút thành **`▶ Chạy tiếp 1 chu kỳ`** để người dùng phân tích luồng gửi/nhận và các bản tin nhị phân.
+   - **Chế độ Chạy liên tục (Continuous Mode)**: chọn trong menu tiện ích `⋯` để phát đơn liên tục không ngừng nghỉ; lúc này nút demo cho phép bật/tắt luân phiên giữa `⏹ Dừng Auto Demo` và `▶ Bắt đầu Auto Demo`.
 
 ### 5.4. Luồng Đấu Thầu Thích Ứng (Adaptive Auction Workflow)
 
@@ -354,11 +353,11 @@ stateDiagram-v2
 
 ## 7. Tổng hợp Bộ Kiểm thử Đã Xác Thực (Verification & Test Suite)
 
-Dự án hiện có **127 bài kiểm thử hoàn chỉnh** trên 45 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (127/127 PASSED, 0 Failures)**:
+Dự án hiện có **129 bài kiểm thử hoàn chỉnh** trên 46 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (129/129 PASSED, 0 Failures)**:
 
 ```
 [INFO] Results:
-[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -409,7 +408,8 @@ Dự án hiện có **127 bài kiểm thử hoàn chỉnh** trên 45 test suite 
 | **UI Scenarios**| `S3EvaluationAndReallocationTest` | 4 | Chấm PASS/FAIL thật cho S1, Freeze Network, Hard Crash và chứng minh `CnpEngine` tự tái phát thầu cho AGV 3. |
 | **UI Scoreboard**| `CnpScoreboardDataTest` | 3 | Bảng đấu thầu CNP và nhãn từ chối hiển thị đúng mã đơn, người phát thầu, % pin thật (76%/79% không bị từ chối, $\le 15\%$ không có thầu mới từ chối) và "Không nộp thầu" sau khi chốt thắng. |
 | **UI Metrics** | `GroundTruthCollisionCrashedTest` | 1 | Bộ đo va chạm ground-truth tính va chạm giữa xe sống và xe sập trong ngưỡng `0.70` ô, bỏ qua cặp hai xe cùng sập. |
-| **Tổng cộng** | *(45 test suites)* | **127** | **Toàn bộ 127 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
+| **UI Startup** | `InitialFleetReadyStateTest` | 2 | 6 xe khởi tạo với pin `100%` tại đúng 6 trạm sạc mặc định, và `autoDriver` khởi động ở trạng thái tắt (`enabled=false`, `remainingCycles=0`). |
+| **Tổng cộng** | *(46 test suites)* | **129** | **Toàn bộ 129 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
 
 ---
 

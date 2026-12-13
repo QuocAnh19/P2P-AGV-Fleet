@@ -120,8 +120,10 @@ Phân bổ nhiệm vụ vận chuyển hàng hóa tự động phi tập trung (
    - **Thầu phụ (Contractor) sập giữa chừng**: Node quản lý phát hiện mất kết nối qua Heartbeat, tự động hủy phân bổ và tái phát thầu (`re-announce`) để không bị thất lạc đơn hàng.
    - **Chủ thầu (Manager) sập**: Các xe đang trong trạng thái `BIDDING` tự động hủy gói thầu và hoàn nguyên về `IDLE`.
 5. **Bộ Điều Phối Tác Vụ Tự Động (`ContinuousTaskDriver`)**:
-   - **Chế độ 1 Vòng tuần hoàn mục tiêu (Single Task Cycle - Mặc định khi khởi động)**: Tự động phát thầu 1 nhiệm vụ mục tiêu, theo dõi AGV thắng thầu di chuyển đến khi giao hàng hoàn tất (`COMPLETED`), sau đó **tự động dừng phát việc mới**. Hệ thống hiển thị thông báo và trạng thái rõ ràng để người dùng dừng lại phân tích chi tiết toàn bộ luồng gửi nhận và các gói tin trao đổi P2P (`TASK_ANNOUNCE`, `TASK_BID`, `TASK_AWARD`, `MUTEX_REQUEST`, `MUTEX_REPLY`, `TASK_COMPLETE`).
-   - **Điều khiển trực quan**: Bấm nút **`▶ Chạy tiếp 1 chu kỳ`** (hoặc phím tắt **`[C]`**) để chạy thêm 1 chu kỳ mục tiêu nữa bất cứ lúc nào, hoặc chuyển đổi sang **Chế độ Chạy liên tục (Continuous)** từ menu tiện ích `⋯`.
+   - **Trạng thái SẴN SÀNG (Mặc định khi khởi động hoặc bấm `[R]` đặt lại)**: 6 xe với pin `100%` đỗ tại 6 trạm sạc `(0,1)`, `(0,2)`, `(0,13)`, `(0,14)`, `(23,1)`, `(23,2)` ở trạng thái `IDLE`, `autoDriver` tắt (`remainingCycles = 0`, `enabled = false`), banner hiển thị `"SẴN SÀNG - bấm Bắt đầu Auto Demo để chạy"`, và nút demo hiển thị **`▶ Bắt đầu Auto Demo`** (nhiệm vụ thủ công vẫn có thể tạo ngay khi đang sẵn sàng).
+   - **Các chế độ chạy sau khi bấm nút**:
+     - Bấm **`▶ Bắt đầu Auto Demo`** (hoặc phím tắt **`[C]`**) ở chế độ mặc định (1 chu kỳ): kích hoạt phát thầu 1 đơn hàng mục tiêu (nút đổi sang `⏹ Dừng chu kỳ`), chờ xe trúng thầu hoàn thành (`COMPLETED`) rồi **tự động dừng phát việc mới** và đổi nút thành **`▶ Chạy tiếp 1 chu kỳ`** để người dùng phân tích luồng P2P (`TASK_ANNOUNCE`, `TASK_BID`, `TASK_AWARD`, `MUTEX_*`, `TASK_COMPLETE`).
+     - Chuyển sang **Chế độ Chạy liên tục (Continuous)** trong menu tiện ích `⋯` để phát đơn liên tục không nghỉ; nút demo cho phép tạm dừng/tiếp tục qua **`⏹ Dừng Auto Demo`** / **`▶ Bắt đầu Auto Demo`**.
 
 ### 3.4. Tầng Pub/Sub Overlay (`TopicRouter`) & Bảng Vị trí Động (`PeerPositionTable`)
 1. **Overlay Topic Router (`TopicRouter`)**:
@@ -319,13 +321,13 @@ D:/HK_V/P2P_AGV_Fleet/Project
 
 ## 5. Kết quả Kiểm thử (Unit & Integration Tests)
 
-Toàn bộ **127 bài kiểm thử** trên 45 test suite (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
+Toàn bộ **129 bài kiểm thử** trên 46 test suite (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
 
 ```
 [INFO] -------------------------------------------------------
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
-[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -352,7 +354,7 @@ Toàn bộ **127 bài kiểm thử** trên 45 test suite (Unit, Integration, Mes
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -403,7 +405,7 @@ Toàn bộ **127 bài kiểm thử** trên 45 test suite (Unit, Integration, Mes
 
 ## 6. Hướng dẫn Chạy Ứng dụng & Kiểm thử
 
-### 6.1. Chạy toàn bộ Test Suite (127 bài kiểm thử):
+### 6.1. Chạy toàn bộ Test Suite (129 bài kiểm thử):
 ```bash
 mvn clean test
 ```

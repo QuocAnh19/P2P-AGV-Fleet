@@ -2,7 +2,7 @@
 
 **Dự án:** Hệ thống điều phối đội xe tự hành (AGV Fleet) phi tập trung trên nền tảng Pure P2P Event Bus  
 **Thời gian cập nhật:** 12/12/2026  
-**Trạng thái kiểm thử:** **127 / 127 Tests PASSED (100%)**
+**Trạng thái kiểm thử:** **129 / 129 Tests PASSED (100%)**
 
 ---
 
@@ -157,9 +157,9 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.scenario.ScenarioRunner"
 
 ---
 
-## 6. Bảng Tổng Hợp Kiểm Thử (127 Unit & Integration Tests)
+## 6. Bảng Tổng Hợp Kiểm Thử (129 Unit & Integration Tests)
 
-Toàn bộ **127 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
+Toàn bộ **129 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
 
 | STT | Gói kiểm thử (Package / Class) | Số test | Mục tiêu kiểm thử chi tiết | Kết quả |
 | :---: | :--- | :---: | :--- | :---: |
@@ -208,7 +208,8 @@ Toàn bộ **127 test cases** trong dự án đều chạy độc lập, sử d�
 | 43 | `com.agv.fleet.core.agent.CrashedRobotObstacleAvoidanceTest` | 1 | Xe 2 đi vòng tránh xe 1 sập tại ngã tư `(7,6)`, giải phóng mutex `(7,6)` về `RELEASED` và đi qua được `(7,6)` sau khi xe 1 reboot. | **PASS** |
 | 44 | `com.agv.fleet.ui.CnpScoreboardDataTest` | 3 | Bảng đấu thầu CNP và nhãn từ chối hiển thị đúng mã đơn, người phát thầu, % pin thật (76%/79% không bị từ chối, $\le 15\%$ không có thầu mới từ chối) và "Không nộp thầu" sau khi chốt thắng. | **PASS** |
 | 45 | `com.agv.fleet.ui.GroundTruthCollisionCrashedTest` | 1 | Bộ đo va chạm ground-truth tính va chạm giữa xe sống và xe sập trong ngưỡng `0.70` ô, bỏ qua cặp hai xe cùng sập. | **PASS** |
-| **Tổng** | **45 Test Suites** | **127** | **Toàn bộ 45 test suite với 127 bài kiểm thử đều đạt 100% PASSED.** | **100% PASS** |
+| 46 | `com.agv.fleet.ui.InitialFleetReadyStateTest` | 2 | 6 xe khởi tạo với pin `100%` tại đúng 6 trạm sạc mặc định, và `autoDriver` khởi động ở trạng thái tắt (`enabled=false`, `remainingCycles=0`). | **PASS** |
+| **Tổng** | **46 Test Suites** | **129** | **Toàn bộ 46 test suite với 129 bài kiểm thử đều đạt 100% PASSED.** | **100% PASS** |
 
 ---
 
@@ -218,4 +219,4 @@ Hệ thống điều phối xe AGV phân tán Pure P2P đáp ứng trọn vẹn 
 1. **Giao thức mạng nhị phân 36-byte**: Cực kỳ nhỏ gọn, an toàn toàn vẹn với CRC32 mở rộng (`CRC Errors = 0`), đạt tốc độ mã hóa/giải mã trong bộ nhớ lên tới **368,342 – 1,238,046 gói/giây** (`EmbeddedChannel`) và độ trễ một chiều ước lượng ($\text{RTT}/2$) ở mức $p50$ chỉ **$22.95\,\mu\text{s}$**.
 2. **Thuật toán Ricart-Agrawala & Đồng hồ Lamport**: Giải quyết triệt để tranh chấp ngã tư phân tán, đạt thành tích **0 va chạm và 0 deadlock qua 200 lượt thử nghiệm tải cao liên tục**.
 3. **Đấu thầu công việc tự động CNP**: Linh hoạt thích ứng theo vị trí và dung lượng pin, có cơ chế an toàn pin và tự động tái đấu thầu khi xe gặp sự cố.
-4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 127 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
+4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 129 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
