@@ -150,6 +150,7 @@ public class AgvFleetSimulatorApp extends Application {
 
     // Visual Auction & Mutex Animation State
     private volatile Long cnpVisualAnnouncerId = null;
+    private volatile String cnpVisualTaskId = null;
     private final Map<Long, Double> cnpVisualBids = new ConcurrentHashMap<>();
     private final Map<Long, Double> cnpVisualBidBatteries = new ConcurrentHashMap<>();
     private volatile Long cnpVisualWinnerId = null;
@@ -314,7 +315,10 @@ public class AgvFleetSimulatorApp extends Application {
         autoDriver = new ContinuousTaskDriver(
                 () -> new ArrayList<>(robots),
                 () -> map,
-                t -> Platform.runLater(() -> allTasks.add(t)),
+                t -> {
+                    cnpVisualTaskId = t.getTaskId();
+                    Platform.runLater(() -> allTasks.add(t));
+                },
                 a -> {
                     cnpVisualAnnouncerId = a.getNodeId();
                     cnpVisualBids.clear();
@@ -1055,6 +1059,7 @@ public class AgvFleetSimulatorApp extends Application {
         if (autoDriver != null) autoDriver.setEnabled(false);
 
         cnpVisualAnnouncerId = 1L;
+        cnpVisualTaskId = "TASK-CNP-DEMO";
         cnpVisualBids.clear();
         cnpVisualBidBatteries.clear();
         cnpVisualWinnerId = null;
@@ -1199,8 +1204,8 @@ public class AgvFleetSimulatorApp extends Application {
                     s3CrashTimestamp = System.currentTimeMillis();
                     crashTimestamps.put(1L, s3CrashTimestamp);
                     r1.crash();
-                    scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 1 sập nguồn khi đang giữ ngã tư! AGV 2 phát hiện qua onPeerDropped và tự động thăng cấp HELD...");
-                    scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 1 sập nguồn! AGV 2 tự động giải phóng chờ và tiếp tục tiến qua ngã tư...");
+                    scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 1 sập nguồn tại ngã tư (7,6)! AGV 2 phát hiện rớt mạng và đi vòng qua xe hỏng...");
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 1 sập nguồn! AGV 2 giải phóng chờ và đi vòng qua xe hỏng...");
                 }));
             }));
         }
@@ -1242,6 +1247,14 @@ public class AgvFleetSimulatorApp extends Application {
         if (physicsController != null) {
             physicsController.restartPhysicsLoop();
         }
+    }
+
+    static boolean isGroundTruthCollision(AgvRobot r1, AgvRobot r2) {
+        if (r1.isCrashed() && r2.isCrashed()) {
+            return false;
+        }
+        double dist = Math.hypot(r1.getRenderX() - r2.getRenderX(), r1.getRenderY() - r2.getRenderY());
+        return dist < 0.70;
     }
 
     private void onUiRefreshTick() {
@@ -1290,9 +1303,16 @@ public class AgvFleetSimulatorApp extends Application {
         if (fleetPaused) return;
 
         try {
+            Set<GridPoint> crashedObstacles = new HashSet<>();
+            for (AgvRobot r : robots) {
+                if (r.isCrashed()) {
+                    crashedObstacles.add(r.getCurrentGridPos());
+                }
+            }
+
             // 1. Update Physics for each robot & record history trails
             for (AgvRobot robot : robots) {
-                robot.updatePhysicsAndLogic(null);
+                robot.updatePhysicsAndLogic(crashedObstacles);
                 GridPoint cur = robot.getCurrentGridPos();
                 GridPoint prev = lastReportedGridPos.put(robot.getNodeId(), cur);
                 if (prev != null && !prev.equals(cur)) {
@@ -1346,13 +1366,9 @@ public class AgvFleetSimulatorApp extends Application {
             // 2. Ground-Truth Collision Detection
             for (int i = 0; i < robots.size(); i++) {
                 AgvRobot r1 = robots.get(i);
-                if (r1.isCrashed()) continue;
                 for (int j = i + 1; j < robots.size(); j++) {
                     AgvRobot r2 = robots.get(j);
-                    if (r2.isCrashed()) continue;
-
-                    double dist = Math.hypot(r1.getRenderX() - r2.getRenderX(), r1.getRenderY() - r2.getRenderY());
-                    if (dist < 0.70) {
+                    if (isGroundTruthCollision(r1, r2)) {
                         metricsCollector.recordCollision();
                     }
                 }
@@ -1601,8 +1617,9 @@ public class AgvFleetSimulatorApp extends Application {
                         gc.setFill(Color.WHITE);
                         gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 8.5));
                         gc.fillText(String.format(Locale.US, "🏆 THẮNG (c=%.1f)", cost), rx - 36, ry - 15);
-                    } else if (s2VehicleCount == 4 && robot.getNodeId() == 2L) {
+                    } else if (formatLowBatteryRejectBadge(robot.getBatteryLevel(), cnpVisualBids.containsKey(robot.getNodeId())) != null) {
                         // Low Battery Rejected Badge
+                        String rejectLabel = formatLowBatteryRejectBadge(robot.getBatteryLevel(), cnpVisualBids.containsKey(robot.getNodeId()));
                         gc.setFill(Color.web("#991B1B", 0.92));
                         gc.fillRoundRect(rx - 42, ry - 25, 84, 15, 4, 4);
                         gc.setStroke(Color.web("#EF4444"));
@@ -1610,7 +1627,7 @@ public class AgvFleetSimulatorApp extends Application {
                         gc.strokeRoundRect(rx - 42, ry - 25, 84, 15, 4, 4);
                         gc.setFill(Color.WHITE);
                         gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 8.0));
-                        gc.fillText("❌ PIN 10% TỪ CHỐI", rx - 38, ry - 14);
+                        gc.fillText(rejectLabel, rx - 38, ry - 14);
                     } else if (cnpVisualWinnerId != null && cnpVisualBids.containsKey(robot.getNodeId())) {
                         // Lost Bidder Badge
                         double cost = cnpVisualBids.get(robot.getNodeId());
@@ -1626,8 +1643,10 @@ public class AgvFleetSimulatorApp extends Application {
                 }
 
                 // 3c. Draw CNP Live Auction Scoreboard Box in Upper-Right Corner of Canvas
+                CnpScoreboardData scoreboard = buildCnpScoreboardData(
+                        cnpVisualTaskId, cnpVisualAnnouncerId, robots, cnpVisualBids, cnpVisualWinnerId);
                 double boardW = 320;
-                double boardH = (s2VehicleCount == 2) ? 115 : 155;
+                double boardH = 58 + scoreboard.rows().size() * 20 + 17;
                 double boardX = Math.max(10, canvas.getWidth() - boardW - 14);
                 double boardY = 12;
 
@@ -1644,7 +1663,7 @@ public class AgvFleetSimulatorApp extends Application {
 
                 gc.setFill(Color.web("#94A3B8"));
                 gc.setFont(Font.font("Segoe UI", FontWeight.NORMAL, 9.5));
-                gc.fillText("Nhiệm vụ: TASK-CNP-DEMO | Phát thầu: AGV #1 (Pin 90%)", boardX + 12, boardY + 35);
+                gc.fillText(scoreboard.subtitle(), boardX + 12, boardY + 35);
 
                 gc.setStroke(Color.web("#334155"));
                 gc.setLineWidth(1.0);
@@ -1652,65 +1671,11 @@ public class AgvFleetSimulatorApp extends Application {
 
                 // Scoreboard Rows
                 double rowY = boardY + 58;
-                gc.setFont(Font.font("Segoe UI", FontWeight.NORMAL, 10));
-
-                if (s2VehicleCount == 2) {
-                    // Row AGV 1
-                    gc.setFill(Color.web("#38BDF8"));
-                    gc.fillText("• AGV #1 (90%): 📢 Phát thầu (Announcer)", boardX + 14, rowY);
+                for (CnpScoreboardRow row : scoreboard.rows()) {
+                    gc.setFill(Color.web(row.colorHex()));
+                    gc.setFont(Font.font("Segoe UI", row.bold() ? FontWeight.BOLD : FontWeight.NORMAL, 10));
+                    gc.fillText(row.text(), boardX + 14, rowY);
                     rowY += 20;
-
-                    // Row AGV 2
-                    if (cnpVisualWinnerId != null && cnpVisualWinnerId == 2L) {
-                        gc.setFill(Color.web("#34D399"));
-                        gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 10));
-                        gc.fillText(String.format(Locale.US, "• AGV #2 (80%%): 🏆 TRÚNG THẦU (Cost: %.2f)", cnpVisualBids.getOrDefault(2L, 0.0)), boardX + 14, rowY);
-                    } else if (cnpVisualBids.containsKey(2L)) {
-                        gc.setFill(Color.web("#FDE047"));
-                        gc.fillText(String.format(Locale.US, "• AGV #2 (80%%): Nộp thầu (Cost: %.2f)", cnpVisualBids.get(2L)), boardX + 14, rowY);
-                    } else {
-                        gc.setFill(Color.web("#94A3B8"));
-                        gc.fillText("• AGV #2 (80%): Đang nộp thầu...", boardX + 14, rowY);
-                    }
-                } else {
-                    // Row AGV 1
-                    gc.setFill(Color.web("#38BDF8"));
-                    gc.fillText("• AGV #1 (90%): 📢 Phát thầu (Announcer)", boardX + 14, rowY);
-                    rowY += 20;
-
-                    // Row AGV 2
-                    gc.setFill(Color.web("#EF4444"));
-                    gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 10));
-                    gc.fillText("• AGV #2 (10%): ❌ TỪ CHỐI THẦU (Pin < 15% an toàn)", boardX + 14, rowY);
-                    rowY += 20;
-
-                    // Row AGV 3
-                    gc.setFont(Font.font("Segoe UI", FontWeight.NORMAL, 10));
-                    if (cnpVisualWinnerId != null && cnpVisualWinnerId == 3L) {
-                        gc.setFill(Color.web("#34D399"));
-                        gc.setFont(Font.font("Segoe UI", FontWeight.BOLD, 10));
-                        gc.fillText(String.format(Locale.US, "• AGV #3 (85%%): 🏆 TRÚNG THẦU (Cost: %.2f)", cnpVisualBids.getOrDefault(3L, 0.0)), boardX + 14, rowY);
-                    } else if (cnpVisualBids.containsKey(3L)) {
-                        gc.setFill(Color.web("#FDE047"));
-                        gc.fillText(String.format(Locale.US, "• AGV #3 (85%%): Đã nộp thầu (Cost: %.2f)", cnpVisualBids.get(3L)), boardX + 14, rowY);
-                    } else {
-                        gc.setFill(Color.web("#94A3B8"));
-                        gc.fillText("• AGV #3 (85%): Đang tính toán chi phí...", boardX + 14, rowY);
-                    }
-                    rowY += 20;
-
-                    // Row AGV 4
-                    gc.setFont(Font.font("Segoe UI", FontWeight.NORMAL, 10));
-                    if (cnpVisualWinnerId != null && cnpVisualWinnerId != 4L && cnpVisualBids.containsKey(4L)) {
-                        gc.setFill(Color.web("#94A3B8"));
-                        gc.fillText(String.format(Locale.US, "• AGV #4 (50%%): ⛔ Thua thầu (Cost: %.2f)", cnpVisualBids.get(4L)), boardX + 14, rowY);
-                    } else if (cnpVisualBids.containsKey(4L)) {
-                        gc.setFill(Color.web("#FDE047"));
-                        gc.fillText(String.format(Locale.US, "• AGV #4 (50%%): Đã nộp thầu (Cost: %.2f)", cnpVisualBids.get(4L)), boardX + 14, rowY);
-                    } else {
-                        gc.setFill(Color.web("#94A3B8"));
-                        gc.fillText("• AGV #4 (50%): Đang tính toán chi phí...", boardX + 14, rowY);
-                    }
                 }
             });
         }
@@ -2143,6 +2108,7 @@ public class AgvFleetSimulatorApp extends Application {
         node.addCnpEventListener(new com.agv.fleet.distributed.auction.CnpEngine.CnpEventListener() {
             @Override
             public void onTaskAnnounced(Task task) {
+                cnpVisualTaskId = task.getTaskId();
                 metricsCollector.recordAuctionAnnounced();
                 addLiveFeed("AGV #" + nodeId + " phát thầu " + task.getTaskId(), Color.web("#38BDF8"));
                 if (perNodePanel != null) perNodePanel.recordEvent(nodeId, "Phát thầu nhiệm vụ " + task.getTaskId());
@@ -2502,6 +2468,7 @@ public class AgvFleetSimulatorApp extends Application {
                 Optional<AgvRobot> announcer = robots.stream().filter(r -> !r.isCrashed()).findFirst();
                 if (announcer.isPresent()) {
                     cnpVisualAnnouncerId = announcer.get().getNodeId();
+                    cnpVisualTaskId = task.getTaskId();
                     cnpVisualBids.clear();
                     cnpVisualWinnerId = null;
                     cnpVisualTimestamp = System.currentTimeMillis();
@@ -2579,6 +2546,79 @@ public class AgvFleetSimulatorApp extends Application {
         }
         if (existingIds != null && existingIds.contains(nodeId)) {
             return "ID xe AGV #" + nodeId + " đã tồn tại trong đội xe.";
+        }
+        return null;
+    }
+
+    record CnpScoreboardRow(String text, String colorHex, boolean bold) {}
+
+    record CnpScoreboardData(String subtitle, List<CnpScoreboardRow> rows) {}
+
+    static CnpScoreboardData buildCnpScoreboardData(
+            String taskId,
+            Long announcerId,
+            List<AgvRobot> robots,
+            Map<Long, Double> bids,
+            Long winnerId) {
+        String safeTaskId = (taskId != null && !taskId.isBlank()) ? taskId : "TASK-CNP-DEMO";
+        long safeAnnouncerId = announcerId != null ? announcerId : -1L;
+
+        List<AgvRobot> sortedRobots = new ArrayList<>(robots);
+        sortedRobots.sort(Comparator.comparingLong(AgvRobot::getNodeId));
+
+        double announcerBattery = sortedRobots.stream()
+                .filter(r -> r.getNodeId() == safeAnnouncerId)
+                .mapToDouble(AgvRobot::getBatteryLevel)
+                .findFirst()
+                .orElse(0.0);
+
+        String subtitle = String.format(Locale.US,
+                "Nhiệm vụ: %s | Phát thầu: AGV #%d (Pin %.0f%%)",
+                safeTaskId, safeAnnouncerId, announcerBattery);
+
+        List<CnpScoreboardRow> rows = new ArrayList<>(sortedRobots.size());
+        for (AgvRobot r : sortedRobots) {
+            long id = r.getNodeId();
+            double bat = r.getBatteryLevel();
+            if (id == safeAnnouncerId) {
+                rows.add(new CnpScoreboardRow(
+                        String.format(Locale.US, "• AGV #%d (%.0f%%): 📢 Phát thầu (Announcer)", id, bat),
+                        "#38BDF8", false));
+            } else if (winnerId != null && id == winnerId) {
+                rows.add(new CnpScoreboardRow(
+                        String.format(Locale.US, "• AGV #%d (%.0f%%): 🏆 TRÚNG THẦU (Cost: %.2f)",
+                                id, bat, bids.getOrDefault(id, 0.0)),
+                        "#34D399", true));
+            } else if (bids.containsKey(id)) {
+                if (winnerId != null) {
+                    rows.add(new CnpScoreboardRow(
+                            String.format(Locale.US, "• AGV #%d (%.0f%%): ⛔ Thua thầu (Cost: %.2f)", id, bat, bids.get(id)),
+                            "#94A3B8", false));
+                } else {
+                    rows.add(new CnpScoreboardRow(
+                            String.format(Locale.US, "• AGV #%d (%.0f%%): Đã nộp thầu (Cost: %.2f)", id, bat, bids.get(id)),
+                            "#FDE047", false));
+                }
+            } else if (bat <= 15.0) {
+                rows.add(new CnpScoreboardRow(
+                        String.format(Locale.US, "• AGV #%d (%.0f%%): ❌ TỪ CHỐI THẦU (Pin <= 15%% an toàn)", id, bat),
+                        "#EF4444", true));
+            } else if (winnerId != null) {
+                rows.add(new CnpScoreboardRow(
+                        String.format(Locale.US, "• AGV #%d (%.0f%%): Không nộp thầu", id, bat),
+                        "#94A3B8", false));
+            } else {
+                rows.add(new CnpScoreboardRow(
+                        String.format(Locale.US, "• AGV #%d (%.0f%%): Đang tính toán chi phí...", id, bat),
+                        "#94A3B8", false));
+            }
+        }
+        return new CnpScoreboardData(subtitle, rows);
+    }
+
+    static String formatLowBatteryRejectBadge(double batteryLevel, boolean hasBid) {
+        if (batteryLevel <= 15.0 && !hasBid) {
+            return String.format(Locale.US, "❌ PIN %.0f%% TỪ CHỐI", batteryLevel);
         }
         return null;
     }

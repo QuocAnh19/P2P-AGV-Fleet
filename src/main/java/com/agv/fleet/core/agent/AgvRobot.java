@@ -172,13 +172,15 @@ public class AgvRobot {
                 return;
             }
 
-            // Dynamic obstacles are sourced directly from this AGV node's PeerPositionTable (pure P2P)
-            Set<GridPoint> dynamicObstacles;
+            // Dynamic obstacles = union of PeerPositionTable (P2P) and simulatorObstacles (e.g., crashed robots)
+            Set<GridPoint> dynamicObstacles = new HashSet<>();
             if (node != null && node.getPeerPositionTable() != null) {
-                dynamicObstacles = node.getPeerPositionTable().getActiveObstaclePoints();
-            } else {
-                dynamicObstacles = (simulatorObstacles != null) ? simulatorObstacles : java.util.Collections.emptySet();
+                dynamicObstacles.addAll(node.getPeerPositionTable().getActiveObstaclePoints());
             }
+            if (simulatorObstacles != null && !simulatorObstacles.isEmpty()) {
+                dynamicObstacles.addAll(simulatorObstacles);
+            }
+            dynamicObstacles.remove(currentGridPos);
 
             // If currently yielding in a siding, check if corridor is clear to resume original destination
             if (yieldingToSiding) {
@@ -296,37 +298,51 @@ public class AgvRobot {
                 }
 
                 if (isBlocked) {
-                    if (nextCell.equals(lastBlockedCell)) {
-                        consecutiveBlockedTicks++;
-                    } else {
-                        lastBlockedCell = nextCell;
-                        consecutiveBlockedTicks = 1;
+                    boolean isStaticObstacle = simulatorObstacles != null
+                            && simulatorObstacles.contains(nextCell)
+                            && !nextCell.equals(currentGridPos);
+
+                    if (!isStaticObstacle) {
+                        if (nextCell.equals(lastBlockedCell)) {
+                            consecutiveBlockedTicks++;
+                        } else {
+                            lastBlockedCell = nextCell;
+                            consecutiveBlockedTicks = 1;
+                        }
+
+                        int maxWaitTicks = map.isIntersection(nextCell) ? 45 : 12;
+                        if (consecutiveBlockedTicks <= maxWaitTicks) {
+                            log.debug("AGV {}: Queuing behind dynamic obstacle at {} (tick {})",
+                                    node.getNodeId(), nextCell, consecutiveBlockedTicks);
+                            return;
+                        }
+
+                        // If blocked at intersection threshold, remain waiting in queue
+                        if (map.isIntersection(nextCell)) {
+                            return;
+                        }
+
+                        Long blockingPeerId = (node != null && node.getPeerPositionTable() != null)
+                                ? node.getPeerPositionTable().findPeerAt(nextCell)
+                                : null;
+                        if (blockingPeerId != null && node.getNodeId() < blockingPeerId
+                                && consecutiveBlockedTicks <= maxWaitTicks + 8) {
+                            log.debug("AGV {}: Lower nodeId than blocking peer {} at {}. Waiting before replan (tick {})",
+                                    node.getNodeId(), blockingPeerId, nextCell, consecutiveBlockedTicks);
+                            return;
+                        }
+                    } else if (map.isIntersection(nextCell)) {
+                        String blockedCellId = map.getIntersectionCellId(nextCell);
+                        if (blockedCellId != null && blockedCellId.equals(heldIntersectionCellId)
+                                && !blockedCellId.equals(map.getIntersectionCellId(currentGridPos))) {
+                            log.info("AGV {}: Releasing mutex {} for crashed/static obstacle before detour.",
+                                    node.getNodeId(), heldIntersectionCellId);
+                            node.releaseIntersection(heldIntersectionCellId);
+                            heldIntersectionCellId = null;
+                        }
                     }
 
-                    int maxWaitTicks = map.isIntersection(nextCell) ? 45 : 12;
-                    if (consecutiveBlockedTicks <= maxWaitTicks) {
-                        log.debug("AGV {}: Queuing behind dynamic obstacle at {} (tick {})",
-                                node.getNodeId(), nextCell, consecutiveBlockedTicks);
-                        return;
-                    }
-
-                    // If blocked at intersection threshold, remain waiting in queue
-                    if (map.isIntersection(nextCell)) {
-                        return;
-                    }
-
-                    Long blockingPeerId = (node != null && node.getPeerPositionTable() != null)
-                            ? node.getPeerPositionTable().findPeerAt(nextCell)
-                            : null;
-                    if (blockingPeerId != null && node.getNodeId() < blockingPeerId
-                            && consecutiveBlockedTicks <= maxWaitTicks + 8) {
-                        log.debug("AGV {}: Lower nodeId than blocking peer {} at {}. Waiting before replan (tick {})",
-                                node.getNodeId(), blockingPeerId, nextCell, consecutiveBlockedTicks);
-                        return;
-                    }
-
-                    // Blocked for > 3 consecutive ticks!
-                    // Step 1: Try replan avoiding blocked cell
+                    // Blocked: Try replan avoiding blocked cell
                     Set<GridPoint> blockedSet = new HashSet<>(dynamicObstacles);
                     blockedSet.add(nextCell);
                     List<GridPoint> alternativePath = pathfinder.findPath(map, currentGridPos, targetGridPos, blockedSet);
@@ -340,6 +356,11 @@ public class AgvRobot {
                         consecutiveBlockedTicks = 0;
                         lastBlockedCell = null;
                         backoffTicks = seededRandom.nextInt(2);
+                        return;
+                    }
+
+                    if (isStaticObstacle) {
+                        backoffTicks = 1 + seededRandom.nextInt(2);
                         return;
                     }
 
