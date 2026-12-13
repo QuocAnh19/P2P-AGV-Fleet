@@ -1,8 +1,8 @@
 # Báo Cáo Tổng Hợp Kết Quả Kiểm Thử & Đo Lường Hiệu Năng (Test & Benchmark Report)
 
 **Dự án:** Hệ thống điều phối đội xe tự hành (AGV Fleet) phi tập trung trên nền tảng Pure P2P Event Bus  
-**Thời gian cập nhật:** 05/11/2026  
-**Trạng thái kiểm thử:** **122 / 122 Tests PASSED (100%)**
+**Thời gian cập nhật:** 12/12/2026  
+**Trạng thái kiểm thử:** **127 / 127 Tests PASSED (100%)**
 
 ---
 
@@ -146,20 +146,20 @@ mvn -q exec:java -Dexec.mainClass="com.agv.fleet.scenario.ScenarioRunner"
 ### 5.4. Kịch bản S3: Khả Năng Tự Phục Hồi Khi Xe Gặp Sự Cố (Fault Tolerance & Crash Recovery)
 
 - **Mục tiêu**: Kiểm thử 3 biến thể sự cố khắc nghiệt nhất trong hệ thống phân tán:
-  1. **Biến thể 3a (Crash khi đang HELD ngã tư)**: Xe đang chiếm giữ ngã tư bị sập nguồn đột ngột. Xe đang xếp hàng chờ (`WANTED`) phải tự động được cấp quyền vào ngã tư sau khi hết hạn Heartbeat Timeout mà không bị treo vĩnh viễn.
+  1. **Biến thể 3a (Crash khi đang HELD ngã tư)**: Xe đang chiếm giữ ngã tư bị sập nguồn đột ngột. Xe đang xếp hàng chờ (`WANTED`) phải tự động được cấp quyền vào ngã tư sau khi hết hạn Heartbeat Timeout mà không bị treo vĩnh viễn. Ở tầng vật lý, xe hỏng nằm yên như vật cản tĩnh, các xe còn lại phát hiện rớt mạng, nhả khóa rồi đi vòng qua xe hỏng, không đi xuyên qua; điều này được `CrashedRobotObstacleAvoidanceTest` và kịch bản giao diện kiểm chứng.
   2. **Biến thể 3b (Đóng băng mạng / Network Freeze)**: Xe bị cô lập mạng (ngắt TCP/drop heartbeat). Hệ thống phải phát hiện và cô lập node lỗi sau chu kỳ timeout.
   3. **Biến thể 3c (Sập thầu phụ đang giữ đơn hàng / Contractor Crash)**: Xe nhận đơn hàng bị sập giữa chừng khi đơn chưa `COMPLETED`. Chủ thầu phát hiện qua `onPeerDropped`, tự động đưa đơn hàng về trạng thái `AUCTIONING` và tái phát thầu (`re-announce`).
 - **Kết quả thử nghiệm**:
-  - Biến thể 3a: **PASSED** (Node 2 tự động chuyển từ `WANTED` sang `HELD` và vượt qua ngã tư).
+  - Biến thể 3a: **PASSED** (Kết quả của `ScenarioRunner` ở tầng khóa mutex: Node 2 tự động chuyển từ `WANTED` sang `HELD`).
   - Biến thể 3b: **PASSED** (Ngắt liên kết peer lỗi, duy trì mạng mesh ổn định).
   - Biến thể 3c: **PASSED** (Đơn hàng được tái phát thầu ngay lập tức, **0 đơn hàng bị thất lạc**).
 - **Kết luận S3**: **PASSED 100%**.
 
 ---
 
-## 6. Bảng Tổng Hợp Kiểm Thử (122 Unit & Integration Tests)
+## 6. Bảng Tổng Hợp Kiểm Thử (127 Unit & Integration Tests)
 
-Toàn bộ **122 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
+Toàn bộ **127 test cases** trong dự án đều chạy độc lập, sử dụng thư viện đồng bộ `Awaitility` (tuyệt đối không sử dụng `Thread.sleep` làm chậm tiến trình kiểm thử):
 
 | STT | Gói kiểm thử (Package / Class) | Số test | Mục tiêu kiểm thử chi tiết | Kết quả |
 | :---: | :--- | :---: | :--- | :---: |
@@ -205,7 +205,10 @@ Toàn bộ **122 test cases** trong dự án đều chạy độc lập, sử d�
 | 40 | `com.agv.fleet.ui.simulation.PhysicsLoopControllerTest` | 3 | Gọi `restart` nhiều lần vẫn giữ đúng 1 ticker ~4 Hz, bắt tốc độ rời rạc và tạm dừng khi Pause. | **PASS** |
 | 41 | `com.agv.fleet.ui.scenario.UiScenarioControllerTest` | 3 | Theo dõi stepper tiến trình, trả `FAIL` khi hết thời gian và `PASS` khi S1 hoàn thành với 0 va chạm. | **PASS** |
 | 42 | `com.agv.fleet.ui.scenario.S3EvaluationAndReallocationTest` | 4 | Chấm PASS/FAIL thật cho S1, Freeze Network, Hard Crash và chứng minh `CnpEngine` tự tái phát thầu cho AGV 3. | **PASS** |
-| **Tổng** | **42 Test Suites** | **122** | **Toàn bộ 42 test suite với 122 bài kiểm thử đều đạt 100% PASSED.** | **100% PASS** |
+| 43 | `com.agv.fleet.core.agent.CrashedRobotObstacleAvoidanceTest` | 1 | Xe 2 đi vòng tránh xe 1 sập tại ngã tư `(7,6)`, giải phóng mutex `(7,6)` về `RELEASED` và đi qua được `(7,6)` sau khi xe 1 reboot. | **PASS** |
+| 44 | `com.agv.fleet.ui.CnpScoreboardDataTest` | 3 | Bảng đấu thầu CNP và nhãn từ chối hiển thị đúng mã đơn, người phát thầu, % pin thật (76%/79% không bị từ chối, $\le 15\%$ không có thầu mới từ chối) và "Không nộp thầu" sau khi chốt thắng. | **PASS** |
+| 45 | `com.agv.fleet.ui.GroundTruthCollisionCrashedTest` | 1 | Bộ đo va chạm ground-truth tính va chạm giữa xe sống và xe sập trong ngưỡng `0.70` ô, bỏ qua cặp hai xe cùng sập. | **PASS** |
+| **Tổng** | **45 Test Suites** | **127** | **Toàn bộ 45 test suite với 127 bài kiểm thử đều đạt 100% PASSED.** | **100% PASS** |
 
 ---
 
@@ -215,4 +218,4 @@ Hệ thống điều phối xe AGV phân tán Pure P2P đáp ứng trọn vẹn 
 1. **Giao thức mạng nhị phân 36-byte**: Cực kỳ nhỏ gọn, an toàn toàn vẹn với CRC32 mở rộng (`CRC Errors = 0`), đạt tốc độ mã hóa/giải mã trong bộ nhớ lên tới **368,342 – 1,238,046 gói/giây** (`EmbeddedChannel`) và độ trễ một chiều ước lượng ($\text{RTT}/2$) ở mức $p50$ chỉ **$22.95\,\mu\text{s}$**.
 2. **Thuật toán Ricart-Agrawala & Đồng hồ Lamport**: Giải quyết triệt để tranh chấp ngã tư phân tán, đạt thành tích **0 va chạm và 0 deadlock qua 200 lượt thử nghiệm tải cao liên tục**.
 3. **Đấu thầu công việc tự động CNP**: Linh hoạt thích ứng theo vị trí và dung lượng pin, có cơ chế an toàn pin và tự động tái đấu thầu khi xe gặp sự cố.
-4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 122 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.
+4. **Mô hình kiến trúc kiểm thử toàn diện**: Toàn bộ 127 bài kiểm thử đơn vị và tích hợp đều vượt qua 100%, sẵn sàng triển khai thực tế trên môi trường mạng công nghiệp.

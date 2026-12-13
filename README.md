@@ -319,13 +319,13 @@ D:/HK_V/P2P_AGV_Fleet/Project
 
 ## 5. Kết quả Kiểm thử (Unit & Integration Tests)
 
-Toàn bộ **122 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
+Toàn bộ **127 bài kiểm thử** trên 45 test suite (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
 
 ```
 [INFO] -------------------------------------------------------
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
-[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -352,7 +352,7 @@ Toàn bộ **122 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI &
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -403,7 +403,7 @@ Toàn bộ **122 bài kiểm thử** (Unit, Integration, Mesh, Concurrency, UI &
 
 ## 6. Hướng dẫn Chạy Ứng dụng & Kiểm thử
 
-### 6.1. Chạy toàn bộ Test Suite (122 bài kiểm thử):
+### 6.1. Chạy toàn bộ Test Suite (127 bài kiểm thử):
 ```bash
 mvn clean test
 ```

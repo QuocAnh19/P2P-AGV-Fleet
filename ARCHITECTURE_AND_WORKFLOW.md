@@ -354,11 +354,11 @@ stateDiagram-v2
 
 ## 7. Tổng hợp Bộ Kiểm thử Đã Xác Thực (Verification & Test Suite)
 
-Dự án hiện có **122 bài kiểm thử hoàn chỉnh** trên 42 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (122/122 PASSED, 0 Failures)**:
+Dự án hiện có **127 bài kiểm thử hoàn chỉnh** trên 45 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (127/127 PASSED, 0 Failures)**:
 
 ```
 [INFO] Results:
-[INFO] Tests run: 122, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 127, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -389,6 +389,7 @@ Dự án hiện có **122 bài kiểm thử hoàn chỉnh** trên 42 test suite 
 | **Layer 5: Agent** | `AgvRobotBatterySafetyTest` | 3 | Xe pin yếu không bị kẹt khi nhận thông báo thầu, tự về trạm sạc hoặc hoàn thành đơn đang chạy trước khi sạc. |
 | **Layer 5: Agent** | `AgvRobotChargingDockTest` | 5 | Xe rời trạm hoặc đi ngang trạm sạc không bị kẹt, tự về sạc đạt $\ge 95\%$ khi được gọi về, pin yếu hoặc đỗ sẵn tại trạm. |
 | **Layer 5: Agent** | `AgvRobotRecoverTest` | 2 | `recover()` sau `crash()` đưa mutex từ `HELD` về `RELEASED` trước khi khởi động lại và xóa đơn cũ cùng các cờ trạng thái. |
+| **Layer 5: Agent** | `CrashedRobotObstacleAvoidanceTest` | 1 | Xe 2 đi vòng tránh xe 1 sập tại ngã tư `(7,6)`, giải phóng mutex `(7,6)` về `RELEASED` và đi qua được `(7,6)` sau khi xe 1 reboot. |
 | **CLI** | `NodeCliTest` | 4 | Phân tích tham số CLI, cờ `--help`, vòng đời lệnh và ghép mesh/đấu thầu giữa 2 node qua CLI. |
 | **CLI** | `NodeCliMutexNonBlockingTest` | 1 | Hai node CLI giữ kết nối ổn định trong và sau khi giữ khóa mutex 3 giây không chặn luồng mạng. |
 | **CLI** | `NodeCliTaskExecutionTest` | 1 | Node CLI hoàn thành đơn thắng thầu sau ~5 giây, báo chủ thầu, về `IDLE` và đấu thầu tiếp được. |
@@ -406,7 +407,9 @@ Dự án hiện có **122 bài kiểm thử hoàn chỉnh** trên 42 test suite 
 | **UI Scenarios**| `UiScenarioTest` | 3 | Khởi tạo và điều phối các kịch bản S1 (Head-on), S2 (Adaptive Auction), S3 (Crash recovery). |
 | **UI Scenarios**| `UiScenarioControllerTest` | 3 | Theo dõi stepper tiến trình, trả `FAIL` khi hết thời gian và `PASS` khi S1 hoàn thành với 0 va chạm. |
 | **UI Scenarios**| `S3EvaluationAndReallocationTest` | 4 | Chấm PASS/FAIL thật cho S1, Freeze Network, Hard Crash và chứng minh `CnpEngine` tự tái phát thầu cho AGV 3. |
-| **Tổng cộng** | *(42 test suites)* | **122** | **Toàn bộ 122 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
+| **UI Scoreboard**| `CnpScoreboardDataTest` | 3 | Bảng đấu thầu CNP và nhãn từ chối hiển thị đúng mã đơn, người phát thầu, % pin thật (76%/79% không bị từ chối, $\le 15\%$ không có thầu mới từ chối) và "Không nộp thầu" sau khi chốt thắng. |
+| **UI Metrics** | `GroundTruthCollisionCrashedTest` | 1 | Bộ đo va chạm ground-truth tính va chạm giữa xe sống và xe sập trong ngưỡng `0.70` ô, bỏ qua cặp hai xe cùng sập. |
+| **Tổng cộng** | *(45 test suites)* | **127** | **Toàn bộ 127 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
 
 ---
 
