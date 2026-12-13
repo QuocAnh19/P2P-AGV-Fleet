@@ -58,6 +58,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -156,11 +157,14 @@ public class AgvFleetSimulatorApp extends Application {
     private final Map<Long, Double> cnpVisualBidBatteries = new ConcurrentHashMap<>();
     private volatile Long cnpVisualWinnerId = null;
     private volatile long cnpVisualTimestamp = 0;
+    private volatile int s1VehicleCount = 2;
     private volatile int s2VehicleCount = 4;
     private final Map<String, Long> mutexRequestTimestamps = new ConcurrentHashMap<>();
     private volatile String s3ActiveVariant = "Crash Holding Mutex";
     private volatile long s3CrashTimestamp = 0;
     private volatile boolean s3Finished = false;
+    private final PendingScenarioStarter pendingScenarioStarter = new PendingScenarioStarter();
+    private final AtomicLong scenarioGeneration = new AtomicLong(0);
 
     // Selection & Inspection
     private volatile AgvRobot selectedRobot = null;
@@ -655,6 +659,8 @@ public class AgvFleetSimulatorApp extends Application {
     }
 
     private void cancelScenario() {
+        pendingScenarioStarter.cancel();
+        scenarioGeneration.incrementAndGet();
         scenarioController.cancelCurrentScenario();
         scenarioStatusBar.setVisible(false);
         scenarioStatusBar.setManaged(false);
@@ -670,11 +676,11 @@ public class AgvFleetSimulatorApp extends Application {
         UiScenarioType active = scenarioController.getActiveScenario();
         if (active == null) active = lastRunScenarioType;
         if (active == UiScenarioType.S1_HEAD_ON_INTERSECTION) {
-            runScenarioS1(scenarioController.getS1VehicleCount());
+            runScenarioS1(s1VehicleCount);
         } else if (active == UiScenarioType.S2_ADAPTIVE_AUCTION) {
-            runScenarioS2();
+            runScenarioS2(s2VehicleCount);
         } else if (active == UiScenarioType.S3_CRASH_RECOVERY) {
-            runScenarioS3Variant("Hard Crash");
+            runScenarioS3Variant(s3ActiveVariant);
         }
     }
 
@@ -914,6 +920,8 @@ public class AgvFleetSimulatorApp extends Application {
                 togglePresentationMode();
             } else if (code == KeyCode.C) {
                 toggleAutoDemo();
+            } else if (code == KeyCode.ENTER) {
+                pendingScenarioStarter.start();
             } else if (code == KeyCode.ESCAPE) {
                 if (presentationModeActive) {
                     togglePresentationMode();
@@ -973,9 +981,19 @@ public class AgvFleetSimulatorApp extends Application {
     }
 
     // =========================================================================
-    // 6. SCENARIO 1: HEAD-ON INTERSECTION (2, 4, 8 AGVS)
+    // 6. SCENARIO 1: HEAD-ON INTERSECTION (2 OR 4 AGVS)
     // =========================================================================
-    public void runScenarioS1(int vehicleCount) {
+    private void prepareScenarioCommon(UiScenarioType type, String variantLabel, Button... variantControls) {
+        pendingScenarioStarter.cancel();
+        scenarioGeneration.incrementAndGet();
+        if (scenarioController.isRunning()) {
+            scenarioController.cancelCurrentScenario();
+        }
+        readyBannerVisible = false;
+        presentationBannerText = null;
+        lastRunScenarioType = type;
+        scenarioStatusBar.setVisible(false);
+        scenarioStatusBar.setManaged(false);
         scenarioBannerOverlay.hideVerdict();
         stopAndClearFleet();
         allTasks.clear();
@@ -988,7 +1006,24 @@ public class AgvFleetSimulatorApp extends Application {
         }
         if (autoDriver != null) autoDriver.setEnabled(false);
 
-        scenarioController.startS1Scenario(vehicleCount);
+        Button startBtn = new Button("▶ Bắt đầu kịch bản");
+        startBtn.setStyle("-fx-background-color: #10B981; -fx-text-fill: white; -fx-font-weight: bold; -fx-font-size: 10px; -fx-cursor: hand;");
+        startBtn.setOnAction(e -> pendingScenarioStarter.start());
+
+        List<Button> controls = new ArrayList<>();
+        controls.add(startBtn);
+        if (variantControls != null) {
+            controls.addAll(Arrays.asList(variantControls));
+        }
+        scenarioBannerOverlay.setScenarioControls(controls.toArray(new Button[0]));
+        scenarioBannerOverlay.showBanner(type, String.format(
+                "SẴN SÀNG - %s (%s) - chọn biến thể rồi bấm ▶ Bắt đầu kịch bản",
+                type.getTitle(), variantLabel));
+    }
+
+    public void runScenarioS1(int vehicleCount) {
+        int count = (vehicleCount == 4) ? 4 : 2;
+        this.s1VehicleCount = count;
 
         Button btn2 = new Button("2 Xe");
         btn2.setStyle("-fx-background-color: #3B82F6; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
@@ -998,46 +1033,61 @@ public class AgvFleetSimulatorApp extends Application {
         btn4.setStyle("-fx-background-color: #06B6D4; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
         btn4.setOnAction(e -> runScenarioS1(4));
 
-        scenarioBannerOverlay.setScenarioControls(btn2, btn4);
-        scenarioBannerOverlay.showBanner(UiScenarioType.S1_HEAD_ON_INTERSECTION,
-                String.format("Bước 1/3: Khởi tạo %d xe chuẩn bị cùng tiến vào ngã tư (7, 6)...", vehicleCount == 4 ? 4 : 2));
+        prepareScenarioCommon(UiScenarioType.S1_HEAD_ON_INTERSECTION, count + " Xe", btn2, btn4);
 
         int ix = 7;
         int iy = 6;
 
-        if (vehicleCount == 2) {
+        if (count == 2) {
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(ix - 4, iy), 100.0, "Pallet AGV-1", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(ix, iy - 3), 100.0, "Pallet AGV-2", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                scenarioController.updateS1Step2();
-                scenarioBannerOverlay.updateStepBanner("Bước 2/3: Cả 2 xe đồng thời tiến vào ngã tư. Thuật toán Ricart-Agrawala giải quyết quyền ưu tiên...");
-                r1.setDestination(new GridPoint(ix + 4, iy));
-                r2.setDestination(new GridPoint(ix, iy + 3));
-                r1.getNode().setAgentState(AgentState.MOVING);
-                r2.getNode().setAgentState(AgentState.MOVING);
-            }));
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                scenarioController.startS1Scenario(2);
+                scenarioBannerOverlay.setScenarioControls(btn2, btn4);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S1_HEAD_ON_INTERSECTION,
+                        "Bước 1/3: Khởi tạo 2 xe chuẩn bị cùng tiến vào ngã tư (7, 6)...");
+
+                CompletableFuture.delayedExecutor(400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    scenarioController.updateS1Step2();
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/3: Cả 2 xe đồng thời tiến vào ngã tư. Thuật toán Ricart-Agrawala giải quyết quyền ưu tiên...");
+                    r1.setDestination(new GridPoint(ix + 4, iy));
+                    r2.setDestination(new GridPoint(ix, iy + 3));
+                    r1.getNode().setAgentState(AgentState.MOVING);
+                    r2.getNode().setAgentState(AgentState.MOVING);
+                }));
+            });
         } else {
-            // 4 vehicles
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(ix - 4, iy), 100.0, "Pallet AGV-1", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(ix, iy - 3), 100.0, "Pallet AGV-2", 1.0);
             AgvRobot r3 = createAndStartRobot(3L, new GridPoint(ix + 4, iy), 100.0, "Pallet AGV-3", 1.0);
             AgvRobot r4 = createAndStartRobot(4L, new GridPoint(ix, iy + 3), 100.0, "Pallet AGV-4", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                scenarioController.updateS1Step2();
-                scenarioBannerOverlay.updateStepBanner("Bước 2/3: 4 xe từ 4 hướng cùng xin vào ngã tư (7, 6)...");
-                r1.setDestination(new GridPoint(ix + 4, iy));
-                r2.setDestination(new GridPoint(ix, iy + 3));
-                r3.setDestination(new GridPoint(ix - 4, iy));
-                r4.setDestination(new GridPoint(ix, iy - 3));
-                r1.getNode().setAgentState(AgentState.MOVING);
-                r2.getNode().setAgentState(AgentState.MOVING);
-                r3.getNode().setAgentState(AgentState.MOVING);
-                r4.getNode().setAgentState(AgentState.MOVING);
-            }));
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                scenarioController.startS1Scenario(4);
+                scenarioBannerOverlay.setScenarioControls(btn2, btn4);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S1_HEAD_ON_INTERSECTION,
+                        "Bước 1/3: Khởi tạo 4 xe chuẩn bị cùng tiến vào ngã tư (7, 6)...");
+
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    scenarioController.updateS1Step2();
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/3: 4 xe từ 4 hướng cùng xin vào ngã tư (7, 6)...");
+                    r1.setDestination(new GridPoint(ix + 4, iy));
+                    r2.setDestination(new GridPoint(ix, iy + 3));
+                    r3.setDestination(new GridPoint(ix - 4, iy));
+                    r4.setDestination(new GridPoint(ix, iy - 3));
+                    r1.getNode().setAgentState(AgentState.MOVING);
+                    r2.getNode().setAgentState(AgentState.MOVING);
+                    r3.getNode().setAgentState(AgentState.MOVING);
+                    r4.getNode().setAgentState(AgentState.MOVING);
+                }));
+            });
         }
     }
 
@@ -1049,27 +1099,8 @@ public class AgvFleetSimulatorApp extends Application {
     }
 
     public void runScenarioS2(int vehicleCount) {
-        this.s2VehicleCount = (vehicleCount == 2) ? 2 : 4;
-        scenarioBannerOverlay.hideVerdict();
-        stopAndClearFleet();
-        allTasks.clear();
-        metricsCollector.reset();
-        fleetPaused = false;
-        if (physicsController != null) physicsController.setPaused(false);
-        if (pauseFleetBtn != null) {
-            pauseFleetBtn.setText("⏸ Tạm dừng");
-            pauseFleetBtn.setStyle("-fx-background-color: #334155; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 3 8 3 8; -fx-cursor: hand; -fx-background-radius: 4px;");
-        }
-        if (autoDriver != null) autoDriver.setEnabled(false);
-
-        cnpVisualAnnouncerId = 1L;
-        cnpVisualTaskId = "TASK-CNP-DEMO";
-        cnpVisualBids.clear();
-        cnpVisualBidBatteries.clear();
-        cnpVisualWinnerId = null;
-        cnpVisualTimestamp = System.currentTimeMillis();
-
-        scenarioController.startS2Scenario(s2VehicleCount);
+        int count = (vehicleCount == 2) ? 2 : 4;
+        this.s2VehicleCount = count;
 
         Button btn2 = new Button("2 Xe");
         btn2.setStyle("-fx-background-color: #3B82F6; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
@@ -1079,39 +1110,66 @@ public class AgvFleetSimulatorApp extends Application {
         btn4.setStyle("-fx-background-color: #06B6D4; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
         btn4.setOnAction(e -> runScenarioS2(4));
 
-        scenarioBannerOverlay.setScenarioControls(btn2, btn4);
+        prepareScenarioCommon(UiScenarioType.S2_ADAPTIVE_AUCTION, count + " Xe", btn2, btn4);
 
-        if (s2VehicleCount == 2) {
-            scenarioBannerOverlay.showBanner(UiScenarioType.S2_ADAPTIVE_AUCTION,
-                    "Bước 1/3: Khởi tạo 2 xe: AGV 1 (90% Pin - Phát thầu), AGV 2 (80% Pin - Đấu thầu)...");
+        if (count == 2) {
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(2, 2), 90.0, "Announcer AGV-1 (90%)", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(7, 2), 80.0, "Contractor AGV-2 (80%)", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                Task task = new Task("TASK-CNP-DEMO", 7, 6, 17, 6, Task.Priority.HIGH, "Pallet Gỗ");
-                allTasks.add(task);
-                scenarioController.updateS2Step2(task.getTaskId());
-                scenarioBannerOverlay.updateStepBanner("Bước 2/3: AGV 1 phát thầu. AGV 2 nộp báo giá và trúng thầu...");
-                r1.getNode().announceTask(task);
-            }));
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                scenarioController.startS2Scenario(2);
+                cnpVisualAnnouncerId = 1L;
+                cnpVisualTaskId = "TASK-CNP-DEMO";
+                cnpVisualBids.clear();
+                cnpVisualBidBatteries.clear();
+                cnpVisualWinnerId = null;
+                cnpVisualTimestamp = System.currentTimeMillis();
+
+                scenarioBannerOverlay.setScenarioControls(btn2, btn4);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S2_ADAPTIVE_AUCTION,
+                        "Bước 1/3: Khởi tạo 2 xe: AGV 1 (90% Pin - Phát thầu), AGV 2 (80% Pin - Đấu thầu)...");
+
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    Task task = new Task("TASK-CNP-DEMO", 7, 6, 17, 6, Task.Priority.HIGH, "Pallet Gỗ");
+                    allTasks.add(task);
+                    scenarioController.updateS2Step2(task.getTaskId());
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/3: AGV 1 phát thầu. AGV 2 nộp báo giá và trúng thầu...");
+                    r1.getNode().announceTask(task);
+                }));
+            });
         } else {
-            // 4 vehicles
-            scenarioBannerOverlay.showBanner(UiScenarioType.S2_ADAPTIVE_AUCTION,
-                    "Bước 1/3: Khởi tạo 4 xe: AGV 1 (90%), AGV 2 (10% - Pin yếu), AGV 3 (85%), AGV 4 (50%)...");
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(2, 2), 90.0, "Announcer AGV-1 (90%)", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(2, 6), 10.0, "LowBat AGV-2 (10%)", 1.0);
             AgvRobot r3 = createAndStartRobot(3L, new GridPoint(7, 2), 85.0, "HighBat AGV-3 (85%)", 1.0);
             AgvRobot r4 = createAndStartRobot(4L, new GridPoint(12, 2), 50.0, "MidBat AGV-4 (50%)", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                Task task = new Task("TASK-CNP-DEMO", 7, 6, 17, 6, Task.Priority.HIGH, "Hàng Linh Kiện");
-                allTasks.add(task);
-                scenarioController.updateS2Step2(task.getTaskId());
-                scenarioBannerOverlay.updateStepBanner("Bước 2/3: AGV 1 phát thầu. AGV 2 từ chối vì pin yếu (<15%); AGV 3 & 4 nộp thầu cạnh tranh...");
-                r1.getNode().announceTask(task);
-            }));
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                scenarioController.startS2Scenario(4);
+                cnpVisualAnnouncerId = 1L;
+                cnpVisualTaskId = "TASK-CNP-DEMO";
+                cnpVisualBids.clear();
+                cnpVisualBidBatteries.clear();
+                cnpVisualWinnerId = null;
+                cnpVisualTimestamp = System.currentTimeMillis();
+
+                scenarioBannerOverlay.setScenarioControls(btn2, btn4);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S2_ADAPTIVE_AUCTION,
+                        "Bước 1/3: Khởi tạo 4 xe: AGV 1 (90%), AGV 2 (10% - Pin yếu), AGV 3 (85%), AGV 4 (50%)...");
+
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    Task task = new Task("TASK-CNP-DEMO", 7, 6, 17, 6, Task.Priority.HIGH, "Hàng Linh Kiện");
+                    allTasks.add(task);
+                    scenarioController.updateS2Step2(task.getTaskId());
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/3: AGV 1 phát thầu. AGV 2 từ chối vì pin yếu (<15%); AGV 3 & 4 nộp thầu cạnh tranh...");
+                    r1.getNode().announceTask(task);
+                }));
+            });
         }
     }
 
@@ -1124,22 +1182,6 @@ public class AgvFleetSimulatorApp extends Application {
 
     public void runScenarioS3Variant(String variant) {
         this.s3ActiveVariant = variant;
-        this.s3CrashTimestamp = 0;
-        this.s3Finished = false;
-
-        scenarioBannerOverlay.hideVerdict();
-        stopAndClearFleet();
-        allTasks.clear();
-        metricsCollector.reset();
-        fleetPaused = false;
-        if (physicsController != null) physicsController.setPaused(false);
-        if (pauseFleetBtn != null) {
-            pauseFleetBtn.setText("⏸ Tạm dừng");
-            pauseFleetBtn.setStyle("-fx-background-color: #334155; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 3 8 3 8; -fx-cursor: hand; -fx-background-radius: 4px;");
-        }
-        if (autoDriver != null) autoDriver.setEnabled(false);
-
-        scenarioController.startS3Scenario(variant);
 
         Button mutexCrashBtn = new Button("1. Sập khi giữ ngã tư");
         mutexCrashBtn.setStyle("-fx-background-color: " + ("Crash Holding Mutex".equals(variant) ? "#8B5CF6" : "#475569") + "; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
@@ -1153,65 +1195,93 @@ public class AgvFleetSimulatorApp extends Application {
         freezeNetBtn.setStyle("-fx-background-color: " + ("Freeze Network".equals(variant) ? "#F59E0B" : "#475569") + "; -fx-text-fill: white; -fx-font-size: 10px; -fx-cursor: hand;");
         freezeNetBtn.setOnAction(e -> runScenarioS3Variant("Freeze Network"));
 
-        scenarioBannerOverlay.setScenarioControls(mutexCrashBtn, hardCrashBtn, freezeNetBtn);
+        prepareScenarioCommon(UiScenarioType.S3_CRASH_RECOVERY, variant, mutexCrashBtn, hardCrashBtn, freezeNetBtn);
 
         if ("Hard Crash".equals(variant)) {
-            scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
-                    "Bước 1/2: AGV 1 phát thầu. AGV 2 nhận việc và di chuyển...");
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(2, 2), 100.0, "Announcer AGV-1", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(7, 2), 90.0, "Contractor AGV-2", 1.0);
             AgvRobot r3 = createAndStartRobot(3L, new GridPoint(12, 2), 90.0, "Backup AGV-3", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                Task task = new Task("TASK-REALLOC-S3", 7, 6, 17, 6);
-                allTasks.add(task);
-                r1.getNode().announceTask(task);
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                this.s3CrashTimestamp = 0;
+                this.s3Finished = false;
+                scenarioController.startS3Scenario(variant);
+                scenarioBannerOverlay.setScenarioControls(mutexCrashBtn, hardCrashBtn, freezeNetBtn);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
+                        "Bước 1/2: AGV 1 phát thầu. AGV 2 nhận việc và di chuyển...");
 
-                CompletableFuture.delayedExecutor(1200, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                    s3CrashTimestamp = System.currentTimeMillis();
-                    crashTimestamps.put(2L, s3CrashTimestamp);
-                    r2.crash();
-                    scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tái phát thầu cho AGV 3...");
-                    scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tự thu hồi và tái phát thầu cho AGV 3 tiếp quản...");
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    Task task = new Task("TASK-REALLOC-S3", 7, 6, 17, 6);
+                    allTasks.add(task);
+                    r1.getNode().announceTask(task);
+
+                    CompletableFuture.delayedExecutor(1200, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                        if (scenarioGeneration.get() != gen) return;
+                        s3CrashTimestamp = System.currentTimeMillis();
+                        crashTimestamps.put(2L, s3CrashTimestamp);
+                        r2.crash();
+                        scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tái phát thầu cho AGV 3...");
+                        scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 2 sập nguồn! AGV 1 tự thu hồi và tái phát thầu cho AGV 3 tiếp quản...");
+                    }));
                 }));
-            }));
+            });
         } else if ("Freeze Network".equals(variant)) {
-            scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
-                    "Bước 1/2: Khởi tạo AGV 1 (Monitor) và AGV 2 (Worker) kết nối P2P...");
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(2, 2), 100.0, "Monitor AGV-1", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(7, 2), 90.0, "Worker AGV-2", 1.0);
             interconnectAllRobots();
 
-            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                scenarioController.notifyStep(2, 2, "Bước 2/2: AGV 2 ngừng gửi heartbeat (Freeze network). AGV 1 đếm timeout...");
-                scenarioBannerOverlay.updateStepBanner("Bước 2/2: ⏳ AGV 2 ngừng gửi heartbeat. AGV 1 đếm ngược timeout phát hiện rớt mạng...");
-                s3CrashTimestamp = System.currentTimeMillis();
-                r2.getNode().freezeNetwork();
-            }));
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                this.s3CrashTimestamp = 0;
+                this.s3Finished = false;
+                scenarioController.startS3Scenario(variant);
+                scenarioBannerOverlay.setScenarioControls(mutexCrashBtn, hardCrashBtn, freezeNetBtn);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
+                        "Bước 1/2: Khởi tạo AGV 1 (Monitor) và AGV 2 (Worker) kết nối P2P...");
+
+                CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    scenarioController.notifyStep(2, 2, "Bước 2/2: AGV 2 ngừng gửi heartbeat (Freeze network). AGV 1 đếm timeout...");
+                    scenarioBannerOverlay.updateStepBanner("Bước 2/2: ⏳ AGV 2 ngừng gửi heartbeat. AGV 1 đếm ngược timeout phát hiện rớt mạng...");
+                    s3CrashTimestamp = System.currentTimeMillis();
+                    r2.getNode().freezeNetwork();
+                }));
+            });
         } else {
-            // Crash Holding Mutex (Default)
-            scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
-                    "Bước 1/2: AGV 1 đang chiếm giữ ngã tư (7, 6). AGV 2 đang tiến tới ngã tư...");
             AgvRobot r1 = createAndStartRobot(1L, new GridPoint(7, 6), 100.0, "Holding AGV-1", 1.0);
             AgvRobot r2 = createAndStartRobot(2L, new GridPoint(7, 2), 100.0, "Waiting AGV-2", 1.0);
             interconnectAllRobots();
 
             String cellId = map.getIntersectionCellId(7, 6);
 
-            CompletableFuture.delayedExecutor(400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                r1.getNode().acquireIntersection(cellId);
-                r2.setDestination(new GridPoint(7, 10));
-                r2.getNode().setAgentState(AgentState.MOVING);
+            pendingScenarioStarter.prepare(() -> {
+                final long gen = scenarioGeneration.incrementAndGet();
+                this.s3CrashTimestamp = 0;
+                this.s3Finished = false;
+                scenarioController.startS3Scenario(variant);
+                scenarioBannerOverlay.setScenarioControls(mutexCrashBtn, hardCrashBtn, freezeNetBtn);
+                scenarioBannerOverlay.showBanner(UiScenarioType.S3_CRASH_RECOVERY,
+                        "Bước 1/2: AGV 1 đang chiếm giữ ngã tư (7, 6). AGV 2 đang tiến tới ngã tư...");
 
-                CompletableFuture.delayedExecutor(1400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
-                    s3CrashTimestamp = System.currentTimeMillis();
-                    crashTimestamps.put(1L, s3CrashTimestamp);
-                    r1.crash();
-                    scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 1 sập nguồn tại ngã tư (7,6)! AGV 2 phát hiện rớt mạng và đi vòng qua xe hỏng...");
-                    scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 1 sập nguồn! AGV 2 giải phóng chờ và đi vòng qua xe hỏng...");
+                CompletableFuture.delayedExecutor(400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                    if (scenarioGeneration.get() != gen) return;
+                    r1.getNode().acquireIntersection(cellId);
+                    r2.setDestination(new GridPoint(7, 10));
+                    r2.getNode().setAgentState(AgentState.MOVING);
+
+                    CompletableFuture.delayedExecutor(1400, TimeUnit.MILLISECONDS).execute(() -> Platform.runLater(() -> {
+                        if (scenarioGeneration.get() != gen) return;
+                        s3CrashTimestamp = System.currentTimeMillis();
+                        crashTimestamps.put(1L, s3CrashTimestamp);
+                        r1.crash();
+                        scenarioController.notifyStep(2, 2, "Bước 2/2: 💥 AGV 1 sập nguồn tại ngã tư (7,6)! AGV 2 phát hiện rớt mạng và đi vòng qua xe hỏng...");
+                        scenarioBannerOverlay.updateStepBanner("Bước 2/2: 💥 AGV 1 sập nguồn! AGV 2 giải phóng chờ và đi vòng qua xe hỏng...");
+                    }));
                 }));
-            }));
+            });
         }
     }
 
@@ -1303,8 +1373,12 @@ public class AgvFleetSimulatorApp extends Application {
         if (timelinePanel != null) timelinePanel.refresh();
     }
 
+    static boolean shouldSkipPhysicsTick(boolean paused, boolean hasPendingScenario) {
+        return paused || hasPendingScenario;
+    }
+
     private void physicsAndLogicTick() {
-        if (fleetPaused) return;
+        if (shouldSkipPhysicsTick(fleetPaused, pendingScenarioStarter.hasPending())) return;
 
         try {
             Set<GridPoint> crashedObstacles = new HashSet<>();
@@ -2048,6 +2122,13 @@ public class AgvFleetSimulatorApp extends Application {
     }
 
     private void resetFleetToDefault() {
+        pendingScenarioStarter.cancel();
+        scenarioGeneration.incrementAndGet();
+        if (scenarioController.isRunning()) {
+            scenarioController.cancelCurrentScenario();
+        }
+        scenarioStatusBar.setVisible(false);
+        scenarioStatusBar.setManaged(false);
         scenarioBannerOverlay.hideBanner();
         scenarioBannerOverlay.hideVerdict();
         stopAndClearFleet();

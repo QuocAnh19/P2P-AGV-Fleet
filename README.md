@@ -156,8 +156,8 @@ Phân bổ nhiệm vụ vận chuyển hàng hóa tự động phi tập trung (
      - Đấu thầu CNP vẽ đường kết nối kèm chi phí từ Announcer tới Bidders; khung viền phát sáng xanh lá quanh xe thắng cuộc.
      - P2P Heartbeat mesh hiển thị các đường nối theo chất lượng: xanh lá (< 1.5 chu kỳ), vàng (trễ > 1 chu kỳ), đỏ nét đứt (nghi ngờ dead).
    - Nhật ký Wire Traffic Log giới hạn 2000 dòng, phân loại màu theo Opcode, hỗ trợ Pause/Resume, bộ lọc và xuất file CSV.
-   - Menu Scenarios kiểm thử 3 kịch bản: S1 (Head-on 2/4/8 xe), S2 (Adaptive auction 5 xe pin khác nhau), S3 (Crash hard/freeze/holding mutex) kèm banner và modal overlay PASS/FAIL.
-   - Chế độ thuyết trình (Presentation Mode) phóng to canvas, ẩn panel phụ, hỗ trợ phím tắt 1/2/3, Space, R.
+   - Menu Scenarios kiểm thử 3 kịch bản: S1 (Head-on 2/4 xe), S2 (Adaptive auction 2/4 xe), S3 (Crash hard/freeze/holding mutex — xe hỏng nằm yên như vật cản tĩnh, xe khác nhả khóa và đi vòng) kèm trạng thái SẴN SÀNG (chỉ chạy khi bấm `▶ Bắt đầu kịch bản` hoặc `Enter`), banner và thẻ PASS/FAIL.
+   - Chế độ thuyết trình (Presentation Mode) phóng to canvas, ẩn panel phụ, hỗ trợ phím tắt `1`/`2`/`3` (chuẩn bị kịch bản S1/S2/S3), `Enter` (bắt đầu kịch bản đang chờ), `Space`, `R`.
 
 ---
 
@@ -321,13 +321,13 @@ D:/HK_V/P2P_AGV_Fleet/Project
 
 ## 5. Kết quả Kiểm thử (Unit & Integration Tests)
 
-Toàn bộ **129 bài kiểm thử** trên 46 test suite (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
+Toàn bộ **135 bài kiểm thử** trên 47 test suite (Unit, Integration, Mesh, Concurrency, UI & Headless Benchmarks) đều vượt qua 100%:
 
 ```
 [INFO] -------------------------------------------------------
 [INFO]  T E S T S
 [INFO] -------------------------------------------------------
-[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 135, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -354,7 +354,7 @@ Toàn bộ **129 bài kiểm thử** trên 46 test suite (Unit, Integration, Mes
 [INFO] 
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 135, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -405,7 +405,7 @@ Toàn bộ **129 bài kiểm thử** trên 46 test suite (Unit, Integration, Mes
 
 ## 6. Hướng dẫn Chạy Ứng dụng & Kiểm thử
 
-### 6.1. Chạy toàn bộ Test Suite (129 bài kiểm thử):
+### 6.1. Chạy toàn bộ Test Suite (135 bài kiểm thử):
 ```bash
 mvn clean test
 ```

@@ -338,8 +338,9 @@ stateDiagram-v2
   - Bộ đệm vòng thread-safe tối đa 2000 dòng.
   - Điều khiển: Bộ lọc theo Opcode, Bộ lọc theo Node ID, Nút Tạm dừng (Pause/Resume), Nút Xuất CSV.
 - **`ScenarioBannerOverlay`**:
-  - Banner hiển thị hướng dẫn từng bước trên đầu màn hình khi chạy kịch bản tự động.
-  - Modal Overlay xuất hiện khi kết thúc kịch bản, hiển thị kết quả `PASS` / `FAIL` kèm thống kê chi tiết.
+  - Khi chọn kịch bản S1/S2/S3, hệ thống dựng xe ở trạng thái SẴN SÀNG (đứng yên, đóng băng vòng vật lý) và hiển thị nút `▶ Bắt đầu kịch bản` cùng các nút biến thể; chỉ khi bấm bắt đầu mới chạy các bước và bật đồng hồ 30s.
+  - Banner hiển thị hướng dẫn từng bước trên đầu màn hình khi kịch bản chạy (với biến thể `Crash Holding Mutex`, xe hỏng nằm yên như vật cản tĩnh để xe khác nhả khóa và đi vòng tránh).
+  - Thẻ kết quả xuất hiện khi kết thúc kịch bản, hiển thị `PASS` / `FAIL` kèm thống kê chi tiết.
 - **Bản đồ Canvas 2D Digital Twin Trực quan hóa Thuật toán**:
   - Trực quan hóa trạng thái ngã tư: `RELEASED` (xám), `WANTED` (vàng nhấp nháy), `HELD` (đỏ kèm nhãn xe đang giữ). Mũi tên nét đứt vẽ từ xe hoãn sang xe đang giữ.
   - Trực quan hóa phiên đấu thầu CNP: Nét đứt nối từ chủ thầu tới các xe nộp thầu kèm giá thầu; viền phát sáng xanh lá bo quanh xe trúng thầu.
@@ -347,17 +348,17 @@ stateDiagram-v2
 - **Thanh Điều khiển & Chế độ Thuyết trình**:
   - Slider điều chỉnh tốc độ mô phỏng từ $0.25\times$ đến $4.0\times$.
   - Nút Tạm dừng toàn đội xe, Nút Xuất báo cáo (CSV Metrics + CSV Wire Log).
-  - Phím tắt tiện lợi: `1`, `2`, `3` kích hoạt kịch bản, `Space` tạm dừng, `R` đặt lại mô phỏng, `F11` bật Chế độ Thuyết trình (phóng to Canvas, ẩn panel phụ).
+  - Phím tắt tiện lợi: `1`, `2`, `3` chuẩn bị kịch bản về trạng thái SẴN SÀNG (bấm `▶ Bắt đầu kịch bản` hoặc `Enter` để chạy), `Space` tạm dừng, `R` đặt lại mô phỏng, `F11` bật Chế độ Thuyết trình (phóng to Canvas, ẩn panel phụ).
 
 ---
 
 ## 7. Tổng hợp Bộ Kiểm thử Đã Xác Thực (Verification & Test Suite)
 
-Dự án hiện có **129 bài kiểm thử hoàn chỉnh** trên 46 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (129/129 PASSED, 0 Failures)**:
+Dự án hiện có **135 bài kiểm thử hoàn chỉnh** trên 47 test suite (Unit Tests, Integration Tests, Fault-Tolerance & UI Scenario Tests), tỷ lệ đạt **100% (135/135 PASSED, 0 Failures)**:
 
 ```
 [INFO] Results:
-[INFO] Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 135, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -409,7 +410,8 @@ Dự án hiện có **129 bài kiểm thử hoàn chỉnh** trên 46 test suite 
 | **UI Scoreboard**| `CnpScoreboardDataTest` | 3 | Bảng đấu thầu CNP và nhãn từ chối hiển thị đúng mã đơn, người phát thầu, % pin thật (76%/79% không bị từ chối, $\le 15\%$ không có thầu mới từ chối) và "Không nộp thầu" sau khi chốt thắng. |
 | **UI Metrics** | `GroundTruthCollisionCrashedTest` | 1 | Bộ đo va chạm ground-truth tính va chạm giữa xe sống và xe sập trong ngưỡng `0.70` ô, bỏ qua cặp hai xe cùng sập. |
 | **UI Startup** | `InitialFleetReadyStateTest` | 2 | 6 xe khởi tạo với pin `100%` tại đúng 6 trạm sạc mặc định, và `autoDriver` khởi động ở trạng thái tắt (`enabled=false`, `remainingCycles=0`). |
-| **Tổng cộng** | *(46 test suites)* | **129** | **Toàn bộ 129 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
+| **UI Scenarios**| `PendingScenarioStarterTest` | 6 | Chuẩn bị/bắt đầu kịch bản chạy đúng 1 lần rồi xóa, `prepare` thay thế bản cũ, `cancel` chặn chạy, và `shouldSkipPhysicsTick` đóng băng tick khi `paused` hoặc đang chờ kịch bản. |
+| **Tổng cộng** | *(47 test suites)* | **135** | **Toàn bộ 135 bài test đều PASSED 100%, không sử dụng Thread.sleep (dùng Awaitility).** |
 
 ---
 
